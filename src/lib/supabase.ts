@@ -1,0 +1,316 @@
+import { createClient } from '@supabase/supabase-js'
+
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim()
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim()
+
+export const supabaseConfigurationError =
+  Boolean(supabaseUrl) !== Boolean(supabaseAnonKey)
+    ? 'Renseigne à la fois VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY dans .env.local.'
+    : ''
+
+export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey)
+export const hasSupabaseSettings = Boolean(supabaseUrl || supabaseAnonKey)
+
+export const supabase =
+  isSupabaseConfigured && supabaseUrl && supabaseAnonKey
+    ? createClient(supabaseUrl, supabaseAnonKey)
+    : null
+
+export type NewListing = {
+  userId: string
+  title: string
+  neighborhood: string
+  type: 'Maison' | 'Appartement' | 'Local'
+  bedrooms: number
+  rent: number
+  description: string
+  imageFile: File | null
+}
+
+export type InterestStatus = 'pending' | 'available' | 'unavailable'
+
+export type InterestRequest = {
+  id: string
+  listingId: string
+  requesterId: string
+  ownerId: string
+  requesterName: string
+  status: InterestStatus
+  createdAt: string
+  respondedAt: string | null
+}
+
+type ListingRow = {
+  id: string
+  title: string
+  neighborhood: string
+  property_type: 'Maison' | 'Appartement' | 'Local'
+  bedrooms: number
+  rent: number
+  description: string
+  image_url: string | null
+  owner_name: string
+  availability_status: 'unconfirmed' | 'available' | 'unavailable'
+}
+
+type InterestRequestRow = {
+  id: string
+  listing_id: string
+  requester_id: string
+  owner_id: string
+  requester_name: string
+  status: InterestStatus
+  created_at: string
+  responded_at: string | null
+}
+
+function isListingRow(value: unknown): value is ListingRow {
+  if (typeof value !== 'object' || value === null) return false
+  const row = value as Record<string, unknown>
+  return (
+    typeof row.id === 'string' &&
+    typeof row.title === 'string' &&
+    typeof row.neighborhood === 'string' &&
+    (row.property_type === 'Maison' ||
+      row.property_type === 'Appartement' ||
+      row.property_type === 'Local') &&
+    typeof row.bedrooms === 'number' &&
+    typeof row.rent === 'number' &&
+    typeof row.description === 'string' &&
+    (typeof row.image_url === 'string' || row.image_url === null) &&
+    typeof row.owner_name === 'string' &&
+    (row.availability_status === 'unconfirmed' ||
+      row.availability_status === 'available' ||
+      row.availability_status === 'unavailable')
+  )
+}
+
+function isInterestRequestRow(value: unknown): value is InterestRequestRow {
+  if (typeof value !== 'object' || value === null) return false
+  const row = value as Record<string, unknown>
+  return (
+    typeof row.id === 'string' &&
+    typeof row.listing_id === 'string' &&
+    typeof row.requester_id === 'string' &&
+    typeof row.owner_id === 'string' &&
+    typeof row.requester_name === 'string' &&
+    (row.status === 'pending' || row.status === 'available' || row.status === 'unavailable') &&
+    typeof row.created_at === 'string' &&
+    (typeof row.responded_at === 'string' || row.responded_at === null)
+  )
+}
+
+function mapListing(row: ListingRow) {
+  return {
+    id: row.id,
+    title: row.title,
+    neighborhood: row.neighborhood,
+    type: row.property_type,
+    bedrooms: row.bedrooms,
+    rent: row.rent,
+    description: row.description,
+    image:
+      row.image_url ??
+      'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=960&q=85',
+    tag: 'Annonce publiée',
+    ownerName: row.owner_name,
+    availabilityStatus: row.availability_status,
+  }
+}
+
+function mapInterestRequest(row: InterestRequestRow): InterestRequest {
+  return {
+    id: row.id,
+    listingId: row.listing_id,
+    requesterId: row.requester_id,
+    ownerId: row.owner_id,
+    requesterName: row.requester_name,
+    status: row.status,
+    createdAt: row.created_at,
+    respondedAt: row.responded_at,
+  }
+}
+
+export async function fetchPublishedListings() {
+  if (!supabase) {
+    throw new Error(supabaseConfigurationError || 'La connexion Supabase n’est pas configurée.')
+  }
+
+  const { data, error } = await supabase
+    .from('listings')
+    .select('id, title, neighborhood, property_type, bedrooms, rent, description, image_url, owner_name, availability_status')
+    .eq('status', 'published')
+    .order('created_at', { ascending: false })
+
+  if (error) {
+    throw new Error(`Impossible de charger les annonces depuis Supabase : ${error.message}`)
+  }
+
+  const rows: unknown = data
+  if (!Array.isArray(rows) || !rows.every(isListingRow)) {
+    throw new Error('Supabase a renvoyé des annonces avec un format inattendu.')
+  }
+
+  return rows.map(mapListing)
+}
+
+export async function fetchMyListings(userId: string) {
+  if (!supabase) {
+    throw new Error(supabaseConfigurationError || 'La connexion Supabase n’est pas configurée.')
+  }
+
+  const { data, error } = await supabase
+    .from('listings')
+    .select('id, title, neighborhood, property_type, bedrooms, rent, description, image_url, owner_name, availability_status')
+    .eq('user_id', userId)
+    .eq('status', 'published')
+    .order('created_at', { ascending: false })
+
+  if (error) {
+    throw new Error(`Impossible de charger tes annonces : ${error.message}`)
+  }
+
+  const rows: unknown = data
+  if (!Array.isArray(rows) || !rows.every(isListingRow)) {
+    throw new Error('Supabase a renvoyé tes annonces avec un format inattendu.')
+  }
+
+  return rows.map(mapListing)
+}
+
+export async function publishListing(listing: NewListing) {
+  if (!supabase) {
+    throw new Error(supabaseConfigurationError || 'La connexion Supabase n’est pas configurée.')
+  }
+
+  let imageUrl: string | null = null
+  if (listing.imageFile) {
+    const safeFileName = listing.imageFile.name.replace(/[^a-zA-Z0-9._-]/g, '-')
+    const imagePath = `${listing.userId}/${crypto.randomUUID()}-${safeFileName}`
+    const { error: uploadError } = await supabase.storage
+      .from('listing-images')
+      .upload(imagePath, listing.imageFile, {
+        cacheControl: '3600',
+        contentType: listing.imageFile.type,
+        upsert: false,
+      })
+
+    if (uploadError) {
+      throw new Error(`Impossible d’envoyer la photo : ${uploadError.message}`)
+    }
+
+    imageUrl = supabase.storage.from('listing-images').getPublicUrl(imagePath).data.publicUrl
+  }
+
+  const { data, error } = await supabase
+    .from('listings')
+    .insert({
+      user_id: listing.userId,
+      title: listing.title,
+      neighborhood: listing.neighborhood,
+      property_type: listing.type,
+      bedrooms: listing.bedrooms,
+      rent: listing.rent,
+      description: listing.description,
+      image_url: imageUrl,
+    })
+    .select('id, title, neighborhood, property_type, bedrooms, rent, description, image_url, owner_name, availability_status')
+    .single()
+
+  if (error) {
+    throw new Error(`Impossible de publier l’annonce : ${error.message}`)
+  }
+
+  if (!isListingRow(data)) {
+    throw new Error('Supabase a renvoyé une annonce publiée avec un format inattendu.')
+  }
+
+  return mapListing(data)
+}
+
+export async function fetchInterestRequests(userId: string) {
+  if (!supabase) {
+    throw new Error(supabaseConfigurationError || 'La connexion Supabase n’est pas configurée.')
+  }
+
+  const { data, error } = await supabase
+    .from('listing_interests')
+    .select('id, listing_id, requester_id, owner_id, requester_name, status, created_at, responded_at')
+    .or(`requester_id.eq.${userId},owner_id.eq.${userId}`)
+    .order('created_at', { ascending: false })
+
+  if (error) {
+    throw new Error(`Impossible de charger les demandes d’intérêt : ${error.message}`)
+  }
+
+  const rows: unknown = data
+  if (!Array.isArray(rows) || !rows.every(isInterestRequestRow)) {
+    throw new Error('Supabase a renvoyé des demandes avec un format inattendu.')
+  }
+
+  return rows.map(mapInterestRequest)
+}
+
+export async function createInterestRequest(listingId: string) {
+  if (!supabase) {
+    throw new Error(supabaseConfigurationError || 'La connexion Supabase n’est pas configurée.')
+  }
+
+  const { data, error } = await supabase
+    .from('listing_interests')
+    .insert({ listing_id: listingId })
+    .select('id, listing_id, requester_id, owner_id, requester_name, status, created_at, responded_at')
+    .single()
+
+  if (error) {
+    throw new Error(`Impossible d’envoyer la demande : ${error.message}`)
+  }
+
+  if (!isInterestRequestRow(data)) {
+    throw new Error('Supabase a renvoyé une demande avec un format inattendu.')
+  }
+
+  return mapInterestRequest(data)
+}
+
+export async function respondToInterestRequest(requestId: string, available: boolean) {
+  if (!supabase) {
+    throw new Error(supabaseConfigurationError || 'La connexion Supabase n’est pas configurée.')
+  }
+
+  const { error } = await supabase.rpc('respond_to_listing_interest', {
+    p_request_id: requestId,
+    p_available: available,
+  })
+
+  if (error) {
+    throw new Error(`Impossible d’enregistrer la réponse : ${error.message}`)
+  }
+}
+
+export function subscribeToListingActivity(
+  userId: string,
+  onChange: () => void,
+  onError: (message: string) => void,
+) {
+  if (!supabase) return null
+
+  return supabase
+    .channel(`listing-activity-${userId}`)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'listing_interests', filter: `owner_id=eq.${userId}` },
+      onChange,
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'listing_interests', filter: `requester_id=eq.${userId}` },
+      onChange,
+    )
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'listings' }, onChange)
+    .subscribe((status, error) => {
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        onError(`Les mises à jour en direct ne sont pas disponibles${error?.message ? ` : ${error.message}` : '.'}`)
+      }
+    })
+}

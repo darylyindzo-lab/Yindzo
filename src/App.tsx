@@ -1,0 +1,1393 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import {
+  createInterestRequest,
+  fetchInterestRequests,
+  fetchMyListings,
+  fetchPublishedListings,
+  hasSupabaseSettings,
+  isSupabaseConfigured,
+  publishListing,
+  respondToInterestRequest,
+  supabase,
+  supabaseConfigurationError,
+  subscribeToListingActivity,
+  type InterestRequest,
+  type InterestStatus,
+} from './lib/supabase'
+import './App.css'
+
+const logoSrc = '/yindzo-logo.png'
+
+type PropertyType = 'Maison' | 'Appartement' | 'Local'
+type AppPage = 'home' | 'profile' | 'listing' | 'publish'
+type SpaceTab = 'listings' | 'sent-requests' | 'received-requests' | 'settings'
+
+type Listing = {
+  id: string
+  title: string
+  neighborhood: string
+  type: PropertyType
+  bedrooms: number
+  rent: number
+  description: string
+  image: string
+  tag: string
+  ownerName: string
+  availabilityStatus: 'unconfirmed' | 'available' | 'unavailable'
+}
+
+const initialListings: Listing[] = [
+  {
+    id: '1',
+    title: 'Studio lumineux et bien agencé',
+    neighborhood: 'Angré, Cocody',
+    type: 'Appartement',
+    bedrooms: 1,
+    rent: 50000,
+    description:
+      'Un studio propre et lumineux, proche des commerces et des transports. Cuisine séparée, salle d’eau privative et cour sécurisée. Je libère les lieux à la fin du mois.',
+    image:
+      'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=960&q=85',
+    tag: 'Bon plan',
+    ownerName: 'Annonceur',
+    availabilityStatus: 'unconfirmed',
+  },
+  {
+    id: '2',
+    title: 'Deux pièces dans une cour calme',
+    neighborhood: 'Riviera 3, Cocody',
+    type: 'Appartement',
+    bedrooms: 2,
+    rent: 85000,
+    description:
+      'Appartement agréable avec deux chambres, salon, cuisine et balcon. Quartier calme, accès facile aux commerces. Disponible dès le 1er du mois prochain.',
+    image:
+      'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=960&q=85',
+    tag: 'Disponible bientôt',
+    ownerName: 'Annonceur',
+    availabilityStatus: 'unconfirmed',
+  },
+  {
+    id: '3',
+    title: 'Maison familiale avec petite cour',
+    neighborhood: 'Bingerville, Abidjan',
+    type: 'Maison',
+    bedrooms: 3,
+    rent: 150000,
+    description:
+      'Maison de trois chambres et salon, avec une petite cour et un espace de stationnement. Le voisinage est tranquille et les pièces sont bien aérées.',
+    image:
+      'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=960&q=85',
+    tag: 'Visite possible',
+    ownerName: 'Annonceur',
+    availabilityStatus: 'unconfirmed',
+  },
+  {
+    id: '4',
+    title: 'Appartement moderne, très bien situé',
+    neighborhood: 'Marcory Résidentiel',
+    type: 'Appartement',
+    bedrooms: 2,
+    rent: 120000,
+    description:
+      'Bel appartement avec salon spacieux, deux chambres et cuisine aménagée. À proximité des transports, des écoles et des commerces.',
+    image:
+      'https://images.unsplash.com/photo-1600566753086-00f18fb6b3ea?auto=format&fit=crop&w=960&q=85',
+    tag: 'Coup de cœur',
+    ownerName: 'Annonceur',
+    availabilityStatus: 'unconfirmed',
+  },
+]
+
+const propertyTypes: PropertyType[] = ['Maison', 'Appartement', 'Local']
+const homeTypes = ['Tous les biens', ...propertyTypes]
+
+function isPropertyType(value: string): value is PropertyType {
+  return propertyTypes.some((type) => type === value)
+}
+
+function getListingIdFromHash(hash = window.location.hash) {
+  return hash.match(/^#annonce-([a-zA-Z0-9-]+)$/)?.[1] ?? null
+}
+
+function getInitialPage(): AppPage {
+  const hash = window.location.hash
+  if (hash === '#mon-espace') return 'profile'
+  if (hash === '#deposer') return 'publish'
+  return getListingIdFromHash(hash) ? 'listing' : 'home'
+}
+
+function formatMoney(amount: number) {
+  return `${new Intl.NumberFormat('fr-FR').format(amount)} FCFA`
+}
+
+function getFees(rent: number) {
+  const total = rent < 35000 ? 8000 : Math.round(rent / 4)
+  const platform = Math.round(total / 4)
+  const occupant = total - platform
+  return { occupant, platform, total }
+}
+
+function containsBlockedPhone(text: string) {
+  return /(?:^|[^\d])(?:04|05|06)(?:[\s().-]*\d){3,}/.test(text)
+}
+
+function App() {
+  const [currentPage, setCurrentPage] = useState<AppPage>(getInitialPage)
+  const [listings, setListings] = useState(hasSupabaseSettings ? [] : initialListings)
+  const [listingsLoading, setListingsLoading] = useState(isSupabaseConfigured)
+  const [listingLoadError, setListingLoadError] = useState(supabaseConfigurationError)
+  const [listingRefreshKey, setListingRefreshKey] = useState(0)
+  const [authError, setAuthError] = useState('')
+  const [authLoading, setAuthLoading] = useState(isSupabaseConfigured)
+  const [authSubmitting, setAuthSubmitting] = useState(false)
+  const [isPublishing, setIsPublishing] = useState(false)
+  const [searchText, setSearchText] = useState('')
+  const [selectedType, setSelectedType] = useState('Tous les biens')
+  const [modal, setModal] = useState<'account' | null>(null)
+  const [accountMode, setAccountMode] = useState<'signup' | 'login'>('signup')
+  const [userName, setUserName] = useState('')
+  const [userId, setUserId] = useState<string | null>(null)
+  const [myListingIds, setMyListingIds] = useState<string[]>([])
+  const [requestedListingIds, setRequestedListingIds] = useState<string[]>([])
+  const [interestCounts, setInterestCounts] = useState<Record<string, number>>({})
+  const [interestRequests, setInterestRequests] = useState<InterestRequest[]>([])
+  const [interestSubmittingId, setInterestSubmittingId] = useState<string | null>(null)
+  const [interestResponseId, setInterestResponseId] = useState<string | null>(null)
+  const [spaceTab, setSpaceTab] = useState<SpaceTab>('listings')
+  const [notificationPreferences, setNotificationPreferences] = useState({
+    enabled: true,
+    listingInterests: true,
+    requestUpdates: true,
+  })
+  const [formError, setFormError] = useState('')
+  const [successMessage, setSuccessMessage] = useState('')
+  const [draftImage, setDraftImage] = useState('')
+  const [draftImageFile, setDraftImageFile] = useState<File | null>(null)
+  const [draftRent, setDraftRent] = useState(50000)
+  const [draftType, setDraftType] = useState<PropertyType>('Appartement')
+  const [draftBedrooms, setDraftBedrooms] = useState(2)
+
+  const filteredListings = useMemo(() => {
+    const query = searchText.trim().toLocaleLowerCase('fr')
+    return listings.filter((listing) => {
+      const matchesQuery =
+        !query ||
+        `${listing.neighborhood} ${listing.title} ${listing.type}`
+          .toLocaleLowerCase('fr')
+          .includes(query)
+      const matchesType =
+        selectedType === 'Tous les biens' || listing.type === selectedType
+      return matchesQuery && matchesType
+    })
+  }, [listings, searchText, selectedType])
+
+  const myListings = useMemo(
+    () => listings.filter((listing) => myListingIds.includes(listing.id)),
+    [listings, myListingIds],
+  )
+  const requestedListings = useMemo(
+    () => listings.filter((listing) => requestedListingIds.includes(listing.id)),
+    [listings, requestedListingIds],
+  )
+  const sentInterestRequests = useMemo(
+    () => interestRequests.filter((request) => request.requesterId === userId),
+    [interestRequests, userId],
+  )
+  const receivedInterestRequests = useMemo(
+    () => interestRequests.filter((request) => request.ownerId === userId),
+    [interestRequests, userId],
+  )
+  const selectedListing =
+    currentPage === 'listing'
+      ? listings.find((listing) => listing.id === getListingIdFromHash()) ?? null
+      : null
+
+  useEffect(() => {
+    if (!supabase) return
+
+    let active = true
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return
+      setUserId(session?.user.id ?? null)
+      const firstName = session?.user.user_metadata.first_name
+      setUserName(
+        typeof firstName === 'string' && firstName ? firstName : session ? 'Mon compte' : '',
+      )
+      if (!session) setInterestRequests([])
+      setAuthLoading(false)
+      setAuthError('')
+    })
+
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (!active) return
+      if (error) {
+        setAuthError(`Impossible de vérifier la session : ${error.message}`)
+      } else {
+        const session = data.session
+        setUserId(session?.user.id ?? null)
+        const firstName = session?.user.user_metadata.first_name
+        setUserName(
+          typeof firstName === 'string' && firstName ? firstName : session ? 'Mon compte' : '',
+        )
+      }
+      setAuthLoading(false)
+    })
+
+    return () => {
+      active = false
+      authListener.subscription.unsubscribe()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!hasSupabaseSettings) return
+
+    let active = true
+    if (supabaseConfigurationError) return
+
+    fetchPublishedListings()
+      .then((publishedListings) => {
+        if (active) setListings(publishedListings)
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setListingLoadError(
+            error instanceof Error ? error.message : 'Une erreur inconnue a empêché le chargement des annonces.',
+          )
+        }
+      })
+      .finally(() => {
+        if (active) setListingsLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [listingRefreshKey])
+
+  useEffect(() => {
+    if (!supabase || !userId) return
+
+    let active = true
+    fetchMyListings(userId)
+      .then((ownedListings) => {
+        if (!active) return
+        setMyListingIds(ownedListings.map((listing) => listing.id))
+        setListings((current) => {
+          const knownIds = new Set(current.map((listing) => listing.id))
+          return [...current, ...ownedListings.filter((listing) => !knownIds.has(listing.id))]
+        })
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setAuthError(
+            error instanceof Error ? error.message : 'Une erreur inconnue a empêché le chargement de tes annonces.',
+          )
+        }
+      })
+
+    return () => {
+      active = false
+    }
+  }, [userId])
+
+  useEffect(() => {
+    const client = supabase
+    if (!client || !userId) return
+
+    let active = true
+    const currentUserId = userId
+    async function refreshRequests() {
+      try {
+        const [requests, publishedListings] = await Promise.all([
+          fetchInterestRequests(currentUserId),
+          fetchPublishedListings(),
+        ])
+        if (active) {
+          setInterestRequests(requests)
+          setListings(publishedListings)
+        }
+      } catch (error) {
+        if (active) {
+          setAuthError(
+            error instanceof Error ? error.message : 'Une erreur inconnue a empêché le chargement des demandes.',
+          )
+        }
+      }
+    }
+
+    void refreshRequests()
+    const channel = subscribeToListingActivity(
+      currentUserId,
+      () => void refreshRequests(),
+      (message) => {
+        if (active) setAuthError(message)
+      },
+    )
+
+    return () => {
+      active = false
+      if (channel) void client.removeChannel(channel)
+    }
+  }, [userId])
+
+  useEffect(() => {
+    function syncPageWithHistory() {
+      const hash = window.location.hash
+      if (hash === '#mon-espace') {
+        setCurrentPage('profile')
+      } else if (hash === '#deposer') {
+        setCurrentPage('publish')
+      } else {
+        const listingId = getListingIdFromHash(hash)
+        setCurrentPage(listingId ? 'listing' : 'home')
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+
+    window.addEventListener('popstate', syncPageWithHistory)
+    return () => window.removeEventListener('popstate', syncPageWithHistory)
+  }, [listings])
+
+  function openModal(nextModal: 'account') {
+    setFormError('')
+    setSuccessMessage('')
+    setModal(nextModal)
+  }
+
+  function navigateToPublish() {
+    setFormError('')
+    setSuccessMessage('')
+    setModal(null)
+    setCurrentPage('publish')
+    if (window.location.hash !== '#deposer') {
+      window.history.pushState(null, '', '#deposer')
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function navigateToListing(listing: Listing) {
+    setCurrentPage('listing')
+    if (window.location.hash !== `#annonce-${listing.id}`) {
+      window.history.pushState(null, '', `#annonce-${listing.id}`)
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  async function handlePublish(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const formData = new FormData(event.currentTarget)
+    const title = String(formData.get('title') ?? '').trim()
+    const neighborhood = String(formData.get('neighborhood') ?? '').trim()
+    const submittedType = String(formData.get('type') ?? '')
+    const type = isPropertyType(submittedType) ? submittedType : 'Appartement'
+    const rent = Number(formData.get('rent'))
+    const description = String(formData.get('description') ?? '').trim()
+    const fullText = `${title} ${neighborhood} ${description}`
+
+    if (containsBlockedPhone(fullText)) {
+      setFormError(
+        'Les numéros commençant par 04, 05 ou 06 ne sont pas autorisés dans une annonce. Invite les personnes intéressées à utiliser le bouton dédié.',
+      )
+      return
+    }
+
+    if (hasSupabaseSettings) {
+      if (!supabase) {
+        setFormError(supabaseConfigurationError || 'La connexion Supabase n’est pas configurée.')
+        return
+      }
+      if (authLoading) {
+        setFormError('Vérification de ta session en cours. Réessaie dans un instant.')
+        return
+      }
+      if (!userId) {
+        openModal('account')
+        setFormError('Crée ton compte ou connecte-toi pour publier ton annonce.')
+        return
+      }
+      if (draftImageFile && !['image/jpeg', 'image/png', 'image/webp'].includes(draftImageFile.type)) {
+        setFormError('La photo doit être au format JPG, PNG ou WebP.')
+        return
+      }
+      if (draftImageFile && draftImageFile.size > 5 * 1024 * 1024) {
+        setFormError('La photo ne peut pas dépasser 5 Mo.')
+        return
+      }
+
+      setIsPublishing(true)
+      setFormError('')
+      try {
+        const newListing = await publishListing({
+          userId,
+          title,
+          neighborhood,
+          type,
+          bedrooms: Number(formData.get('bedrooms')) || 0,
+          rent,
+          description,
+          imageFile: draftImageFile,
+        })
+        setListings((current) => [newListing, ...current])
+        setMyListingIds((current) => [newListing.id, ...current])
+        setSearchText('')
+        setSelectedType('Tous les biens')
+        setDraftImage('')
+        setDraftImageFile(null)
+        setDraftRent(50000)
+        setDraftType('Appartement')
+        setDraftBedrooms(2)
+        setSpaceTab('listings')
+        navigateToProfile()
+        setSuccessMessage('Ton annonce est publiée et enregistrée sur Yindzo.')
+      } catch (error) {
+        setFormError(
+          error instanceof Error ? error.message : 'Une erreur inconnue a empêché la publication.',
+        )
+      } finally {
+        setIsPublishing(false)
+      }
+      return
+    }
+
+    const newListing: Listing = {
+      id: `demo-${Date.now()}`,
+      title,
+      neighborhood,
+      type,
+      bedrooms: Number(formData.get('bedrooms')) || 0,
+      rent,
+      description,
+      image:
+        draftImage ||
+        'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=960&q=85',
+      tag: 'Nouvelle annonce',
+      ownerName: userName || 'Annonceur',
+      availabilityStatus: 'unconfirmed',
+    }
+    setListings((current) => [newListing, ...current])
+    setMyListingIds((current) => [newListing.id, ...current])
+    setSearchText('')
+    setSelectedType('Tous les biens')
+    setModal(null)
+    setDraftImage('')
+    setDraftImageFile(null)
+    setDraftRent(50000)
+    setDraftType('Appartement')
+    setDraftBedrooms(2)
+    setSpaceTab('listings')
+    navigateToProfile()
+    setSuccessMessage('Ton annonce est publiée dans cette démonstration.')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  async function handleAccount(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const formData = new FormData(event.currentTarget)
+    const firstName = String(formData.get('firstName') ?? '').trim()
+    const phone = String(formData.get('phone') ?? '').trim()
+    const password = String(formData.get('password') ?? '')
+    if (accountMode === 'signup' && firstName.length < 2) {
+      setFormError('Entre un prénom valide.')
+      return
+    }
+    if (hasSupabaseSettings && !/^\+[1-9]\d{7,14}$/.test(phone)) {
+      setFormError('Entre ton numéro au format international, par exemple +2250700000000.')
+      return
+    }
+    if (!hasSupabaseSettings && !/^[\d\s+().-]{8,}$/.test(phone)) {
+      setFormError('Entre un numéro de téléphone valide.')
+      return
+    }
+    if (password.length < 8) {
+      setFormError('Le mot de passe doit contenir au moins 8 caractères.')
+      return
+    }
+    if (hasSupabaseSettings) {
+      if (!supabase) {
+        setFormError(supabaseConfigurationError || 'La connexion Supabase n’est pas configurée.')
+        return
+      }
+
+      setAuthSubmitting(true)
+      setFormError('')
+      try {
+        const result =
+          accountMode === 'signup'
+            ? await supabase.auth.signUp({
+                phone,
+                password,
+                options: { data: { first_name: firstName } },
+              })
+            : await supabase.auth.signInWithPassword({ phone, password })
+
+        if (result.error) {
+          throw new Error(result.error.message)
+        }
+        if (!result.data.session) {
+          throw new Error(
+            'Aucune session n’a été créée. Désactive la confirmation du téléphone dans Supabase Auth pour permettre la connexion immédiate sans code SMS.',
+          )
+        }
+
+        setUserId(result.data.session.user.id)
+        const sessionName = result.data.session.user.user_metadata.first_name
+        setUserName(typeof sessionName === 'string' && sessionName ? sessionName : firstName || 'Mon compte')
+        setModal(null)
+        setSuccessMessage(
+          accountMode === 'signup'
+            ? 'Compte créé. Tu es connecté(e) et tu peux publier ton annonce.'
+            : 'Connexion réussie.',
+        )
+      } catch (error) {
+        setFormError(error instanceof Error ? error.message : 'Une erreur inconnue a empêché la connexion.')
+      } finally {
+        setAuthSubmitting(false)
+      }
+      return
+    }
+
+    setUserName(firstName || 'Mon compte')
+    setModal(null)
+    setSuccessMessage('Session de démonstration ouverte. Aucun compte n’est enregistré.')
+  }
+
+  async function handleSignOut() {
+    if (!supabase) return
+    const { error } = await supabase.auth.signOut()
+    if (error) {
+      setAuthError(`Impossible de se déconnecter : ${error.message}`)
+      return
+    }
+    setUserId(null)
+    setUserName('')
+    setMyListingIds([])
+    setSuccessMessage('Tu es déconnecté(e).')
+  }
+
+  async function handleInterest(listing: Listing) {
+    if (listing.availabilityStatus === 'unavailable' || myListingIds.includes(listing.id)) return
+
+    if (hasSupabaseSettings) {
+      if (!userId) {
+        openModal('account')
+        setFormError('Connecte-toi ou crée un compte pour demander si le logement est toujours disponible.')
+        return
+      }
+
+      if (sentInterestRequests.some((request) => request.listingId === listing.id)) {
+        setSuccessMessage('Ta demande a déjà été envoyée à l’annonceur.')
+        return
+      }
+
+      setInterestSubmittingId(listing.id)
+      try {
+        const request = await createInterestRequest(listing.id)
+        setInterestRequests((current) => [request, ...current])
+        setSuccessMessage(
+          `Ta demande a été envoyée à ${listing.ownerName} pour « ${listing.title} ».`,
+        )
+      } catch (error) {
+        setAuthError(
+          error instanceof Error ? error.message : 'Une erreur inconnue a empêché l’envoi de ta demande.',
+        )
+      } finally {
+        setInterestSubmittingId(null)
+      }
+      return
+    }
+
+    if (requestedListingIds.includes(listing.id)) {
+      setSuccessMessage('Ta demande a déjà été envoyée à l’annonceur.')
+      return
+    }
+
+    const newCount = (interestCounts[listing.id] ?? 0) + 1
+    setRequestedListingIds((current) => [...current, listing.id])
+    setInterestCounts((current) => ({ ...current, [listing.id]: newCount }))
+    setSuccessMessage(
+      `Ta demande a été envoyée à l’annonceur pour « ${listing.title} ».`,
+    )
+  }
+
+  async function handleInterestResponse(request: InterestRequest, available: boolean) {
+    setInterestResponseId(request.id)
+    try {
+      await respondToInterestRequest(request.id, available)
+      const status: InterestStatus = available ? 'available' : 'unavailable'
+      setInterestRequests((current) =>
+        current.map((item) =>
+          item.id === request.id
+            ? { ...item, status, respondedAt: new Date().toISOString() }
+            : item,
+        ),
+      )
+      setListings((current) =>
+        current.map((listing) =>
+          listing.id === request.listingId
+            ? { ...listing, availabilityStatus: status }
+            : listing,
+        ),
+      )
+      setSuccessMessage(
+        available
+          ? 'Tu as confirmé que le logement est toujours disponible.'
+          : 'Tu as indiqué que le logement n’est plus disponible.',
+      )
+    } catch (error) {
+      setAuthError(
+        error instanceof Error ? error.message : 'Une erreur inconnue a empêché l’enregistrement de la réponse.',
+      )
+    } finally {
+      setInterestResponseId(null)
+    }
+  }
+
+  function resetPage() {
+    setCurrentPage('home')
+    setSearchText('')
+    setSelectedType('Tous les biens')
+    if (window.location.hash !== '#accueil') {
+      window.history.pushState(null, '', '#accueil')
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function navigateToProfile() {
+    setCurrentPage('profile')
+    if (window.location.hash !== '#mon-espace') {
+      window.history.pushState(null, '', '#mon-espace')
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function navigateToSection(sectionId: string) {
+    setCurrentPage('home')
+    if (window.location.hash !== `#${sectionId}`) {
+      window.history.pushState(null, '', `#${sectionId}`)
+    }
+    window.setTimeout(() => {
+      document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' })
+    }, 0)
+  }
+
+  const selectedFees = selectedListing ? getFees(selectedListing.rent) : null
+  const selectedInterestRequest = selectedListing
+    ? sentInterestRequests.find((request) => request.listingId === selectedListing.id)
+    : undefined
+  const draftFees = draftRent > 0 ? getFees(draftRent) : null
+  const sentRequestCount = hasSupabaseSettings ? sentInterestRequests.length : requestedListings.length
+  const receivedRequestCount = receivedInterestRequests.length
+
+  function hasSentRequest(listingId: string) {
+    return hasSupabaseSettings
+      ? sentInterestRequests.some((request) => request.listingId === listingId)
+      : requestedListingIds.includes(listingId)
+  }
+
+  function getListingInterestCount(listingId: string) {
+    return hasSupabaseSettings
+      ? receivedInterestRequests.filter((request) => request.listingId === listingId).length
+      : interestCounts[listingId] ?? 0
+  }
+
+  return (
+    <div className="app-shell" id="accueil">
+      <header className="topbar">
+        <a className="brand" href="#accueil" onClick={resetPage} aria-label="Yindzo, accueil">
+          <span className="brand-mark" aria-hidden="true"><img src={logoSrc} alt="" /></span>
+          <span>Yindzo</span>
+        </a>
+        <nav className="main-nav" aria-label="Navigation principale">
+          <a className={currentPage === 'home' ? 'active' : ''} href="#annonces" onClick={(event) => { event.preventDefault(); navigateToSection('annonces') }}>Trouver un logement</a>
+          <a href="#comment-ca-marche" onClick={(event) => { event.preventDefault(); navigateToSection('comment-ca-marche') }}>Comment ça marche</a>
+        </nav>
+        <div className="top-actions">
+          {userName ? (
+            <button className="account-name" onClick={navigateToProfile}>
+              Bonjour, {userName}
+            </button>
+          ) : (
+            <button className="login-link" onClick={() => openModal('account')}>
+              Se connecter
+            </button>
+          )}
+          <button
+            className="profile-button"
+            onClick={navigateToProfile}
+            aria-label="Ouvrir Mon espace"
+            title="Mon espace"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="8" r="3.5" />
+              <path d="M5.5 20a6.5 6.5 0 0 1 13 0" />
+            </svg>
+            <span>Mon espace</span>
+          </button>
+          <button className="button button-dark top-publish" onClick={navigateToPublish}>
+            <span aria-hidden="true">＋</span> Déposer une annonce
+          </button>
+        </div>
+      </header>
+
+      {currentPage === 'home' && (
+        <section className="search-panel" aria-label="Recherche de logement">
+          <label className="search-field">
+            <span className="field-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 4.5 4.5" /></svg>
+            </span>
+            <span className="search-input-wrap">
+              <span className="search-label">Où souhaites-tu habiter ?</span>
+              <input
+                type="search"
+                value={searchText}
+                onChange={(event) => setSearchText(event.target.value)}
+                placeholder="Quartier ou type de logement..."
+                aria-label="Rechercher par quartier ou type de bien"
+              />
+            </span>
+            <span className="search-divider" />
+            <span className="search-type-wrap">
+              <span className="search-label">Type de logement</span>
+              <select
+                aria-label="Filtrer par type de logement"
+                value={selectedType}
+                onChange={(event) => setSelectedType(event.target.value)}
+              >
+                {homeTypes.map((type) => <option key={type}>{type}</option>)}
+              </select>
+            </span>
+            <span className="search-button-icon" aria-hidden="true">⌕</span>
+          </label>
+          <button className="button button-primary search-button" onClick={() => navigateToSection('annonces')}>
+            Voir les annonces <span aria-hidden="true">→</span>
+          </button>
+        </section>
+      )}
+
+      <main>
+        {authError && (
+          <div className="form-error" role="alert">
+            {authError}
+            <button aria-label="Fermer le message" onClick={() => setAuthError('')}>×</button>
+          </div>
+        )}
+        {successMessage && (
+          <div className="success-banner" role="status">
+            <span>✓</span> {successMessage}
+            <button aria-label="Fermer le message" onClick={() => setSuccessMessage('')}>×</button>
+          </div>
+        )}
+        {currentPage === 'home' ? (
+          <>
+        <section className="hero">
+          <div className="hero-copy">
+            <div className="eyebrow"><span className="eyebrow-dot" /> La location, sans détour</div>
+            <h1>Le prochain chez-toi,<br />sans <span>frais cachés.</span></h1>
+            <p className="hero-description">
+              Trouve ton logement directement auprès de la personne qui y habite.
+              Des annonces transparentes, des échanges simples, et moins de frais.
+            </p>
+            <div className="hero-proof">
+              <div className="avatar-stack" aria-hidden="true">
+                <span>AM</span><span>FK</span><span>JD</span>
+              </div>
+              <p><strong>De vraies personnes,</strong><br />des annonces de confiance.</p>
+            </div>
+          </div>
+          <div className="hero-visual">
+            <img
+              className="hero-photo"
+              src="https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&w=1400&q=90"
+              alt="Salon lumineux d'un logement moderne"
+            />
+            <div className="photo-caption"><span className="caption-pin">⌖</span> Des logements près de toi</div>
+            <div className="savings-card">
+              <span className="savings-icon">↗</span>
+              <div><small>Économies possibles</small><strong>Jusqu’à 15 000 FCFA</strong></div>
+              <span className="savings-note">sur l’exemple<br />à 50 000 FCFA</span>
+            </div>
+            <div className="visual-sparkle" aria-hidden="true">✳</div>
+          </div>
+        </section>
+
+        <section className="listings-section" id="annonces">
+          <div className="section-heading">
+            <div>
+              <span className="section-kicker">SÉLECTION YINDZO</span>
+              <h2>Un logement qui te ressemble.</h2>
+              <p>Les annonces sont publiées par celles et ceux qui y vivent.</p>
+            </div>
+            <div className="listing-count"><span className="online-dot" /> {filteredListings.length} logements disponibles</div>
+          </div>
+          <div className="type-chips" aria-label="Filtres rapides par type">
+            {homeTypes.map((type) => (
+              <button
+                className={`filter-chip${selectedType === type ? ' selected' : ''}`}
+                key={type}
+                onClick={() => setSelectedType(type)}
+              >
+                {type}
+              </button>
+            ))}
+          </div>
+
+          {listingsLoading ? (
+            <p className="listing-status" role="status">Chargement des annonces...</p>
+          ) : listingLoadError ? (
+            <div className="listing-status listing-status-error" role="alert">
+              <p>{listingLoadError}</p>
+              <button
+                className="text-button"
+                onClick={() => {
+                  setListingLoadError('')
+                  setListingsLoading(true)
+                  setListingRefreshKey((current) => current + 1)
+                }}
+              >
+                Réessayer
+              </button>
+            </div>
+          ) : filteredListings.length ? (
+            <div className="listing-grid">
+              {filteredListings.map((listing) => {
+                const fees = getFees(listing.rent)
+                return (
+                  <article className="listing-card" key={listing.id}>
+                    <button className="listing-image-button" onClick={() => navigateToListing(listing)} aria-label={`Voir ${listing.title}`}>
+                      <img src={listing.image} alt={listing.title} className="listing-image" />
+                      <span className="listing-tag">{listing.tag}</span>
+                      <span className="image-arrow" aria-hidden="true">↗</span>
+                    </button>
+                    <div className="listing-content">
+                      <div className="listing-location"><span aria-hidden="true">⌖</span> {listing.neighborhood}</div>
+                      <h3>{listing.title}</h3>
+                      <div className="listing-meta">
+                        <span>{listing.type}</span>
+                        {listing.bedrooms > 0 && <><i /><span>{listing.bedrooms} {listing.bedrooms === 1 ? 'chambre' : 'chambres'}</span></>}
+                        <i /> <span>Disponible bientôt</span>
+                      </div>
+                      <div className="listing-bottom">
+                        <div className="rent-price">{formatMoney(listing.rent)}<small> / mois</small></div>
+                        <div className="entry-price"><span>Commission à prévoir</span><strong>{formatMoney(fees.total)}</strong></div>
+                      </div>
+                      <button className="card-link" onClick={() => navigateToListing(listing)}>Voir le logement <span>→</span></button>
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+          ) : (
+            <div className="empty-state">
+              <span aria-hidden="true">⌕</span>
+              <h3>Aucun logement trouvé pour l’instant</h3>
+              <p>Essaie un autre quartier ou enlève le filtre de type.</p>
+              <button className="button button-outline" onClick={resetPage}>Réinitialiser la recherche</button>
+            </div>
+          )}
+          <p className="demo-note">Commission calculée automatiquement : 8 000 FCFA si le loyer est inférieur à 35 000 FCFA, sinon 1/4 du loyer.</p>
+        </section>
+
+        <section className="how-section" id="comment-ca-marche">
+          <div className="how-intro">
+            <span className="section-kicker">SIMPLE COMME BONJOUR</span>
+            <h2>La location,<br /><span>en plus humain.</span></h2>
+            <p>Un parcours plus clair pour la personne qui cherche comme pour celle qui part.</p>
+            <button className="text-button" onClick={navigateToPublish}>Tu libères ton logement ? <span>Publie ton annonce →</span></button>
+          </div>
+          <div className="steps">
+            <article className="step-card">
+              <span className="step-number">01</span>
+              <span className="step-icon step-icon-green" aria-hidden="true">⌕</span>
+              <h3>Tu trouves</h3>
+              <p>Filtre les annonces par quartier, type de logement et budget.</p>
+            </article>
+            <article className="step-card">
+              <span className="step-number">02</span>
+              <span className="step-icon step-icon-yellow" aria-hidden="true">↔</span>
+              <h3>Vous échangez</h3>
+              <p>Signale ton intérêt en un clic, sans envoyer de message direct.</p>
+            </article>
+            <article className="step-card">
+              <span className="step-number">03</span>
+              <span className="step-icon step-icon-pink" aria-hidden="true">♡</span>
+              <h3>Tu emménages</h3>
+              <p>Le montant à prévoir est affiché avant même la première visite.</p>
+            </article>
+          </div>
+        </section>
+
+        <section className="publish-banner">
+          <div className="banner-mark" aria-hidden="true">⌂</div>
+          <div><span className="section-kicker">TON LOGEMENT, TON ANNONCE</span><h2>Tu t’apprêtes à déménager ?</h2><p>Aide la prochaine personne à trouver son chez-soi, et récupère une partie des frais.</p></div>
+          <button className="button button-dark" onClick={navigateToPublish}>Publier mon logement <span>→</span></button>
+        </section>
+          </>
+        ) : currentPage === 'profile' ? (
+          <section className="profile-page" id="mon-espace">
+            <button className="back-link" onClick={() => navigateToSection('annonces')}>
+              <span aria-hidden="true">←</span> Retour aux logements
+            </button>
+            <div className="profile-page-heading">
+              <span className="profile-page-avatar" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <circle cx="12" cy="8" r="3.5" />
+                  <path d="M5.5 20a6.5 6.5 0 0 1 13 0" />
+                </svg>
+              </span>
+              <div>
+                <span className="section-kicker">ESPACE PERSONNEL</span>
+                <h1>Mon espace</h1>
+                <p>{userName ? `Bonjour ${userName}, voici ton activité sur Yindzo.` : 'Retrouve ici tes annonces et tes demandes d’intérêt.'}</p>
+              </div>
+              {!userName && (
+                <button className="button button-outline profile-signin" onClick={() => openModal('account')}>
+                  Se connecter / créer un compte
+                </button>
+              )}
+              {userId && (
+                <button className="button button-outline profile-signin" onClick={handleSignOut}>
+                  Se déconnecter
+                </button>
+              )}
+            </div>
+            <div className="profile-stats">
+              <div><span>Mes annonces</span><strong>{myListings.length}</strong></div>
+              <div><span>Demandes envoyées</span><strong>{sentRequestCount}</strong></div>
+              <div><span>Demandes reçues</span><strong>{receivedRequestCount}</strong></div>
+            </div>
+            <section className="profile-activity" aria-labelledby="profile-activity-title">
+              <div className="profile-activity-heading">
+                <div>
+                  <span className="section-kicker">{spaceTab === 'settings' ? 'PRÉFÉRENCES DU COMPTE' : 'SUIVI DE TON ACTIVITÉ'}</span>
+                  <h2 id="profile-activity-title">
+                    {spaceTab === 'settings'
+                      ? 'Paramètres'
+                      : spaceTab === 'sent-requests'
+                        ? 'Mes demandes envoyées'
+                        : spaceTab === 'received-requests'
+                          ? 'Demandes reçues'
+                          : 'Tes logements'}
+                  </h2>
+                </div>
+                <button className="button button-primary" onClick={navigateToPublish}>
+                  <span aria-hidden="true">＋</span> Déposer une annonce
+                </button>
+              </div>
+              <div className="space-tabs" role="tablist" aria-label="Contenu de mon espace">
+                <button
+                  className={spaceTab === 'listings' ? 'selected' : ''}
+                  role="tab"
+                  aria-selected={spaceTab === 'listings'}
+                  onClick={() => setSpaceTab('listings')}
+                >
+                  Mes annonces <span>{myListings.length}</span>
+                </button>
+                <button
+                  className={spaceTab === 'sent-requests' ? 'selected' : ''}
+                  role="tab"
+                  aria-selected={spaceTab === 'sent-requests'}
+                  onClick={() => setSpaceTab('sent-requests')}
+                >
+                  Demandes envoyées <span>{sentRequestCount}</span>
+                </button>
+                <button
+                  className={spaceTab === 'received-requests' ? 'selected' : ''}
+                  role="tab"
+                  aria-selected={spaceTab === 'received-requests'}
+                  onClick={() => setSpaceTab('received-requests')}
+                >
+                  Demandes reçues <span>{receivedRequestCount}</span>
+                </button>
+                <button
+                  className={spaceTab === 'settings' ? 'selected' : ''}
+                  role="tab"
+                  aria-selected={spaceTab === 'settings'}
+                  onClick={() => setSpaceTab('settings')}
+                >
+                  Paramètres
+                </button>
+              </div>
+              {spaceTab === 'settings' ? (
+                <div className="notification-settings">
+                  <div className="settings-intro">
+                    <h3>Gérer mes notifications</h3>
+                    <p>Choisis les alertes que tu souhaites recevoir dans l’application.</p>
+                  </div>
+                  <label className="setting-row">
+                    <span><strong>Notifications dans l’application</strong><small>Active ou désactive toutes les notifications Yindzo.</small></span>
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={notificationPreferences.enabled}
+                      onChange={(event) => setNotificationPreferences((current) => ({ ...current, enabled: event.target.checked }))}
+                    />
+                  </label>
+                  <label className="setting-row">
+                    <span><strong>Intérêt pour mes annonces</strong><small>Être averti quand une personne s’intéresse à un logement que j’ai publié.</small></span>
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={notificationPreferences.listingInterests}
+                      disabled={!notificationPreferences.enabled}
+                      onChange={(event) => setNotificationPreferences((current) => ({ ...current, listingInterests: event.target.checked }))}
+                    />
+                  </label>
+                  <label className="setting-row">
+                    <span><strong>Suivi de mes demandes</strong><small>Recevoir les mises à jour concernant les logements qui m’intéressent.</small></span>
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={notificationPreferences.requestUpdates}
+                      disabled={!notificationPreferences.enabled}
+                      onChange={(event) => setNotificationPreferences((current) => ({ ...current, requestUpdates: event.target.checked }))}
+                    />
+                  </label>
+                  <p className="settings-note">Ces préférences sont conservées pendant cette session de démonstration.</p>
+                </div>
+              ) : spaceTab === 'listings' ? (
+                myListings.length ? (
+                  <div className="space-list">
+                    {myListings.map((listing) => (
+                      <article className="space-listing" key={listing.id}>
+                        <img src={listing.image} alt="" />
+                        <div className="space-listing-copy">
+                          <span>{listing.neighborhood} · {listing.type}</span>
+                          <h3>{listing.title}</h3>
+                          <p>{formatMoney(listing.rent)} / mois · Ta part estimée : {formatMoney(getFees(listing.rent).occupant)}</p>
+                        </div>
+                        <strong className="interest-count">
+                          {getListingInterestCount(listing.id)} personne{getListingInterestCount(listing.id) === 1 ? '' : 's'} intéressée{getListingInterestCount(listing.id) === 1 ? '' : 's'}
+                        </strong>
+                      </article>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="space-empty">
+                    <h3>Tu n’as pas encore publié d’annonce.</h3>
+                    <p>Quand tu libères ton logement, publie-le ici pour suivre les personnes intéressées.</p>
+                    <button className="button button-outline" onClick={navigateToPublish}>Déposer une annonce</button>
+                  </div>
+                )
+              ) : spaceTab === 'sent-requests' ? (
+                hasSupabaseSettings ? (
+                  sentInterestRequests.length ? (
+                    <div className="space-list">
+                      {sentInterestRequests.map((request) => {
+                        const listing = listings.find((item) => item.id === request.listingId)
+                        if (!listing) return null
+                        return (
+                          <article className="interest-request-card" key={request.id}>
+                            <div>
+                              <span>{listing.neighborhood} · {listing.type}</span>
+                              <h3>{listing.title}</h3>
+                              <p>Tu as demandé si cette annonce est toujours disponible.</p>
+                              {request.status !== 'pending' && (
+                                <strong className={`availability-message availability-${request.status}`}>
+                                  {request.status === 'available'
+                                    ? `${listing.ownerName} a confirmé que cette annonce est toujours disponible.`
+                                    : `${listing.ownerName} a indiqué que ce logement n’est plus disponible.`}
+                                </strong>
+                              )}
+                            </div>
+                            <span className="request-status">
+                              {request.status === 'pending'
+                                ? 'En attente de réponse'
+                                : request.status === 'available'
+                                  ? 'Disponible ✓'
+                                  : 'Indisponible'}
+                            </span>
+                          </article>
+                        )
+                      })}
+                    </div>
+                  ) : (
+                    <div className="space-empty">
+                      <h3>Tu n’as pas encore demandé de disponibilité.</h3>
+                      <p>Depuis une annonce, clique sur « Demander si l’annonce est toujours disponible ».</p>
+                      <button className="button button-outline" onClick={() => navigateToSection('annonces')}>Voir les logements</button>
+                    </div>
+                  )
+                ) : (
+                  requestedListings.length ? (
+                  <div className="space-list">
+                    {requestedListings.map((listing) => (
+                      <article className="space-listing" key={listing.id}>
+                        <img src={listing.image} alt="" />
+                        <div className="space-listing-copy">
+                          <span>{listing.neighborhood} · {listing.type}</span>
+                          <h3>{listing.title}</h3>
+                          <p>{formatMoney(listing.rent)} / mois</p>
+                        </div>
+                        <span className="request-status">Demande envoyée ✓</span>
+                      </article>
+                    ))}
+                  </div>
+                  ) : (
+                    <div className="space-empty">
+                      <h3>Tu n’as pas encore demandé de disponibilité.</h3>
+                      <p>Ouvre une annonce et demande si le logement est toujours disponible.</p>
+                      <button className="button button-outline" onClick={() => navigateToSection('annonces')}>Voir les logements</button>
+                    </div>
+                  )
+                )
+              ) : (
+                receivedInterestRequests.length ? (
+                  <div className="space-list">
+                    {receivedInterestRequests.map((request) => {
+                      const listing = listings.find((item) => item.id === request.listingId)
+                      if (!listing) return null
+                      return (
+                        <article className="interest-request-card" key={request.id}>
+                          <div>
+                            <span>{listing.neighborhood} · {listing.type}</span>
+                            <h3>{listing.title}</h3>
+                            <p>
+                              {request.requesterName} s’intéresse à votre annonce et demande si elle est toujours disponible.
+                            </p>
+                            {request.status !== 'pending' && (
+                              <strong className={`availability-message availability-${request.status}`}>
+                                {request.status === 'available'
+                                  ? `${listing.ownerName} a confirmé que cette annonce est toujours disponible.`
+                                  : `${listing.ownerName} a indiqué que ce logement n’est plus disponible.`}
+                              </strong>
+                            )}
+                          </div>
+                          {request.status === 'pending' ? (
+                            <div className="interest-response-actions">
+                              <button
+                                className="button button-primary"
+                                disabled={interestResponseId === request.id}
+                                onClick={() => handleInterestResponse(request, true)}
+                              >
+                                OUI
+                              </button>
+                              <button
+                                className="button button-outline"
+                                disabled={interestResponseId === request.id}
+                                onClick={() => handleInterestResponse(request, false)}
+                              >
+                                NON
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="request-status">
+                              {request.status === 'available' ? 'Disponible ✓' : 'Indisponible'}
+                            </span>
+                          )}
+                        </article>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <div className="space-empty">
+                    <h3>Aucune demande de disponibilité reçue.</h3>
+                    <p>Les personnes intéressées par tes annonces apparaîtront ici.</p>
+                  </div>
+                )
+              )}
+            </section>
+          </section>
+        ) : currentPage === 'listing' && selectedListing ? (
+          <section className="listing-detail-page">
+            <button className="back-link" onClick={() => navigateToSection('annonces')}>
+              <span aria-hidden="true">←</span> Retour aux logements
+            </button>
+            <div className="listing-detail-layout">
+              <div className="detail-visual">
+                <img className="detail-image" src={selectedListing.image} alt={selectedListing.title} />
+                <span className="listing-tag">{selectedListing.tag}</span>
+              </div>
+              <div className="detail-body">
+                <span className="section-kicker">{selectedListing.neighborhood}</span>
+                <h1 id="detail-title">{selectedListing.title}</h1>
+                <div className="listing-meta detail-meta">
+                  <span>{selectedListing.type}</span>
+                  {selectedListing.bedrooms > 0 && <><i /><span>{selectedListing.bedrooms} {selectedListing.bedrooms === 1 ? 'chambre' : 'chambres'}</span></>}
+                  <i /><span>{selectedListing.tag}</span>
+                </div>
+                <p className="detail-description">{selectedListing.description}</p>
+                <div className="detail-costs">
+                  <div><span>Loyer mensuel</span><strong>{formatMoney(selectedListing.rent)}</strong></div>
+                  <div><span>Part de l’annonceur (3/4)</span><strong>{formatMoney(selectedFees?.occupant ?? 0)}</strong></div>
+                  <div><span>Part de Yindzo (1/4)</span><strong>{formatMoney(selectedFees?.platform ?? 0)}</strong></div>
+                  <div className="total-cost"><span>Commission totale à prévoir par le preneur</span><strong>{formatMoney(selectedFees?.total ?? 0)}</strong></div>
+                </div>
+                {selectedListing.availabilityStatus === 'available' && (
+                  <p className="availability-message availability-available" role="status">
+                    {selectedListing.ownerName} a confirmé que cette annonce est toujours disponible.
+                  </p>
+                )}
+                {selectedListing.availabilityStatus === 'unavailable' && (
+                  <p className="availability-message availability-unavailable" role="status">
+                    {selectedListing.ownerName} a indiqué que ce logement n’est plus disponible.
+                  </p>
+                )}
+                {selectedInterestRequest?.status === 'pending' && (
+                  <p className="interest-notice" role="status">
+                    Ta demande a été envoyée à l’annonceur. Tu verras sa réponse ici.
+                  </p>
+                )}
+                <button
+                  className="button button-primary interest-action"
+                  disabled={
+                    hasSentRequest(selectedListing.id) ||
+                    myListingIds.includes(selectedListing.id) ||
+                    selectedListing.availabilityStatus === 'unavailable' ||
+                    interestSubmittingId === selectedListing.id
+                  }
+                  onClick={() => handleInterest(selectedListing)}
+                >
+                  {myListingIds.includes(selectedListing.id)
+                    ? 'C’est ta propre annonce'
+                    : selectedListing.availabilityStatus === 'unavailable'
+                      ? 'Logement indisponible'
+                      : hasSentRequest(selectedListing.id)
+                        ? 'Demande envoyée ✓'
+                        : interestSubmittingId === selectedListing.id
+                          ? 'Envoi en cours...'
+                          : 'Demander si l’annonce est toujours disponible'}
+                  {!hasSentRequest(selectedListing.id) &&
+                    !myListingIds.includes(selectedListing.id) &&
+                    selectedListing.availabilityStatus !== 'unavailable' &&
+                    interestSubmittingId !== selectedListing.id && <span>→</span>}
+                </button>
+                <p className="privacy-note">Pour ta sécurité, les coordonnées ne sont pas affichées. Sous 35 000 FCFA de loyer mensuel, la commission est fixe à 8 000 FCFA ; sinon, elle représente 1/4 du loyer.</p>
+              </div>
+            </div>
+          </section>
+        ) : currentPage === 'listing' ? (
+          <section className="listing-detail-page">
+            <button className="back-link" onClick={() => navigateToSection('annonces')}>
+              <span aria-hidden="true">←</span> Retour aux logements
+            </button>
+            <p className="listing-status" role={listingsLoading ? 'status' : 'alert'}>
+              {listingsLoading
+                ? 'Chargement de cette annonce...'
+                : listingLoadError || 'Cette annonce est introuvable ou n’est plus publiée.'}
+            </p>
+          </section>
+        ) : currentPage === 'publish' ? (
+          <section className="publish-page">
+            <button className="back-link" onClick={() => navigateToSection('annonces')}>
+              <span aria-hidden="true">←</span> Retour aux logements
+            </button>
+            <div className="publish-page-header">
+              <span className="section-kicker">PARTAGE TON LOGEMENT</span>
+              <h1 id="publish-title">Dépose ton annonce</h1>
+              <p>Quelques détails pour aider la bonne personne à se projeter.</p>
+              {hasSupabaseSettings && (
+                <p className="listing-status">
+                  {userId
+                    ? 'Ton compte est connecté : cette annonce sera enregistrée et publiée sur Yindzo.'
+                    : 'Crée un compte ou connecte-toi pour publier ton annonce.'}
+                </p>
+              )}
+            </div>
+            <form className="publish-form" onSubmit={handlePublish}>
+              <label className="form-label">Titre de l’annonce<input name="title" required minLength={5} placeholder="Ex. Appartement lumineux à Cocody" /></label>
+              <div className="form-row">
+                <label className="form-label">Quartier / ville<input name="neighborhood" required placeholder="Ex. Angré, Cocody" /></label>
+                <label className="form-label">Type de bien
+                  <select
+                    name="type"
+                    value={draftType}
+                    onChange={(event) => {
+                      const nextType = event.currentTarget.value
+                      if (isPropertyType(nextType)) {
+                        setDraftType(nextType)
+                        setDraftBedrooms(nextType === 'Local' ? 0 : draftType === 'Local' ? 2 : draftBedrooms)
+                      }
+                    }}
+                  >
+                    {propertyTypes.map((type) => <option key={type}>{type}</option>)}
+                  </select>
+                </label>
+              </div>
+              <div className="form-row">
+                <label className="form-label">Loyer mensuel (FCFA)<input name="rent" type="number" required min="1" value={draftRent || ''} onChange={(event) => setDraftRent(Number(event.target.value))} placeholder="50000" /></label>
+                <label className="form-label">Nombre de chambres
+                  <input
+                    name="bedrooms"
+                    type="number"
+                    min={draftType === 'Local' ? 0 : 1}
+                    required={draftType !== 'Local'}
+                    value={draftBedrooms}
+                    onChange={(event) => setDraftBedrooms(Number(event.target.value))}
+                  />
+                  {draftType === 'Local' && <small className="field-hint">Tu peux laisser 0 pour un local commercial.</small>}
+                </label>
+              </div>
+              <label className="form-label">Description détaillée<textarea name="description" required minLength={15} rows={4} placeholder="Décris les pièces, les équipements, le quartier et la date de disponibilité..." /></label>
+              <p className="description-guidance">
+                N’indique aucun numéro de téléphone dans l’annonce. Ajoute le plus de détails possible : distance du goudron, présence du logeur, frais d’électricité et d’eau, équipements et date de disponibilité.
+              </p>
+              <label className="upload-field">
+                <span className="upload-icon">＋</span>
+                <span><strong>{draftImage ? 'Photo ajoutée' : 'Ajouter une photo'}</strong><small>Choisis une image depuis ton appareil</small></span>
+                <input type="file" accept="image/*" onChange={(event) => {
+                  const file = event.currentTarget.files?.[0]
+                  if (file) {
+                    setDraftImageFile(file)
+                    setDraftImage(URL.createObjectURL(file))
+                  }
+                }} />
+              </label>
+              {draftImage && <img className="upload-preview" src={draftImage} alt="Aperçu de la photo choisie" />}
+              <div className="payout-preview">
+                <div><span>Commission payée par le preneur</span><strong>{formatMoney(draftFees?.total ?? 0)}</strong></div>
+                <div><span>Ta part (3/4)</span><strong>{formatMoney(draftFees?.occupant ?? 0)}</strong></div>
+                <div><span>Part de Yindzo (1/4)</span><strong>{formatMoney(draftFees?.platform ?? 0)}</strong></div>
+                <small>Commission fixe de 8 000 FCFA pour un loyer inférieur à 35 000 FCFA ; sinon, 1/4 du loyer. Les échanges se font dans Yindzo.</small>
+              </div>
+              {formError && <p className="form-error" role="alert">{formError}</p>}
+              <button className="button button-primary modal-submit" type="submit" disabled={isPublishing || authLoading}>
+                {isPublishing ? 'Publication en cours...' : 'Publier l’annonce'} {!isPublishing && <span>→</span>}
+              </button>
+            </form>
+          </section>
+        ) : null}
+      </main>
+
+      <footer className="footer">
+        <a className="brand footer-brand" href="#accueil" onClick={resetPage}><span className="brand-mark" aria-hidden="true"><img src={logoSrc} alt="" /></span><span>Yindzo</span></a>
+        <p>Un nouveau départ, en toute simplicité.</p>
+        <span>© 2026 Yindzo · Prototype de démonstration</span>
+      </footer>
+
+      {modal === 'account' && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setModal(null) }}>
+          <section className="modal-card account-modal" role="dialog" aria-modal="true" aria-labelledby="account-title">
+            <button className="modal-close" onClick={() => setModal(null)} aria-label="Fermer">×</button>
+            <span className="section-kicker">BIENVENUE CHEZ YINDZO</span>
+            <h2 id="account-title">{accountMode === 'signup' ? 'Créer mon compte' : 'Content de te revoir'}</h2>
+            <p className="modal-intro">Un compte pour publier et suivre tes demandes d’intérêt.</p>
+            <div className="account-tabs">
+              <button className={accountMode === 'signup' ? 'chosen' : ''} onClick={() => { setAccountMode('signup'); setFormError('') }}>Inscription</button>
+              <button className={accountMode === 'login' ? 'chosen' : ''} onClick={() => { setAccountMode('login'); setFormError('') }}>Connexion</button>
+            </div>
+            <form onSubmit={handleAccount}>
+              {accountMode === 'signup' && <label className="form-label">Prénom<input name="firstName" required autoComplete="given-name" placeholder="Ton prénom" /></label>}
+              <label className="form-label">Numéro de téléphone<input name="phone" type="tel" required autoComplete="tel" defaultValue={hasSupabaseSettings ? '+225' : ''} placeholder={hasSupabaseSettings ? '+2250700000000' : 'Ton numéro de téléphone'} /></label>
+              <label className="form-label">Mot de passe<input name="password" type="password" required minLength={8} autoComplete={accountMode === 'signup' ? 'new-password' : 'current-password'} placeholder="8 caractères minimum" /></label>
+              {formError && <p className="form-error" role="alert">{formError}</p>}
+              <button className="button button-primary modal-submit" type="submit" disabled={authSubmitting}>
+                {authSubmitting ? 'Patiente un instant...' : accountMode === 'signup' ? 'Créer mon compte' : 'Me connecter'}
+                {!authSubmitting && <span>→</span>}
+              </button>
+            </form>
+            <p className="privacy-note">
+              {hasSupabaseSettings
+                ? 'Après l’inscription, tu seras connecté(e) automatiquement. Le téléphone doit être saisi au format international, par exemple +2250700000000.'
+                : 'Tes coordonnées restent privées et ne sont pas affichées dans les annonces. Mode démonstration : aucun compte ni mot de passe n’est enregistré.'}
+            </p>
+          </section>
+        </div>
+      )}
+
+    </div>
+  )
+}
+
+export default App
