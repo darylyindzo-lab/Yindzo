@@ -257,6 +257,40 @@ export async function publishListing(listing: NewListing) {
   return mapListing(publishedListing)
 }
 
+export async function deletePublishedListing(listingId: string, imageUrls: string[]) {
+  if (!supabase || !supabaseUrl) {
+    throw new Error(supabaseConfigurationError || 'La connexion Supabase n’est pas configurée.')
+  }
+
+  const { data, error } = await supabase
+    .from('listings')
+    .delete()
+    .eq('id', listingId)
+    .select('id')
+    .maybeSingle()
+
+  if (error) {
+    throw new Error(`Impossible de supprimer l’annonce : ${error.message}`)
+  }
+  if (!data) {
+    throw new Error('Cette annonce est introuvable ou tu n’as pas le droit de la supprimer.')
+  }
+
+  const storagePrefix = `${supabaseUrl.replace(/\/+$/, '')}/storage/v1/object/public/listing-images/`
+  const imagePaths = [...new Set(
+    imageUrls
+      .filter((imageUrl) => imageUrl.startsWith(storagePrefix))
+      .map((imageUrl) => imageUrl.slice(storagePrefix.length)),
+  )]
+
+  if (!imagePaths.length) return null
+
+  const { error: storageError } = await supabase.storage.from('listing-images').remove(imagePaths)
+  return storageError
+    ? `L’annonce est supprimée, mais certaines photos n’ont pas pu être supprimées : ${storageError.message}`
+    : null
+}
+
 export async function fetchInterestRequests(userId: string) {
   if (!supabase) {
     throw new Error(supabaseConfigurationError || 'La connexion Supabase n’est pas configurée.')

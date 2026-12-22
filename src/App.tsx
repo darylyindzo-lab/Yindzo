@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   createInterestRequest,
+  deletePublishedListing,
   fetchInterestRequests,
   fetchMyListings,
   fetchPublishedListings,
@@ -148,6 +149,7 @@ function App() {
   const [authLoading, setAuthLoading] = useState(isSupabaseConfigured)
   const [authSubmitting, setAuthSubmitting] = useState(false)
   const [isPublishing, setIsPublishing] = useState(false)
+  const [deletingListingId, setDeletingListingId] = useState<string | null>(null)
   const [searchText, setSearchText] = useState('')
   const [selectedType, setSelectedType] = useState('Tous les biens')
   const [modal, setModal] = useState<'account' | null>(null)
@@ -167,6 +169,7 @@ function App() {
     requestUpdates: true,
   })
   const [formError, setFormError] = useState('')
+  const [listingActionError, setListingActionError] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
   const [draftPhotos, setDraftPhotos] = useState<DraftPhoto[]>([])
   const draftPhotosRef = useRef<DraftPhoto[]>([])
@@ -408,6 +411,49 @@ function App() {
       })
     }
     replaceDraftPhotos([])
+  }
+
+  async function handleDeleteListing(listing: Listing) {
+    if (!myListingIds.includes(listing.id)) {
+      setListingActionError('Tu ne peux supprimer que tes propres annonces.')
+      return
+    }
+    if (!window.confirm(`Supprimer définitivement « ${listing.title} » ? Cette action ne peut pas être annulée.`)) {
+      return
+    }
+
+    setDeletingListingId(listing.id)
+    setListingActionError('')
+    setSuccessMessage('')
+    try {
+      let cleanupWarning: string | null = null
+      if (hasSupabaseSettings) {
+        if (!supabase) {
+          throw new Error(supabaseConfigurationError || 'La connexion Supabase n’est pas configurée.')
+        }
+        if (!userId) {
+          throw new Error('Connecte-toi pour supprimer cette annonce.')
+        }
+        cleanupWarning = await deletePublishedListing(listing.id, listing.imageUrls ?? [])
+      }
+
+      setListings((current) => current.filter((item) => item.id !== listing.id))
+      setMyListingIds((current) => current.filter((id) => id !== listing.id))
+      setRequestedListingIds((current) => current.filter((id) => id !== listing.id))
+      setInterestRequests((current) => current.filter((request) => request.listingId !== listing.id))
+      setInterestCounts((current) => {
+        const next = { ...current }
+        delete next[listing.id]
+        return next
+      })
+      setSuccessMessage(cleanupWarning ?? 'Ton annonce a été supprimée.')
+    } catch (error) {
+      setListingActionError(
+        error instanceof Error ? error.message : 'Une erreur inconnue a empêché la suppression.',
+      )
+    } finally {
+      setDeletingListingId(null)
+    }
   }
 
   async function handlePublish(event: FormEvent<HTMLFormElement>) {
@@ -1047,6 +1093,7 @@ function App() {
                   Paramètres
                 </button>
               </div>
+              {listingActionError && <p className="form-error listing-action-error" role="alert">{listingActionError}</p>}
               {spaceTab === 'settings' ? (
                 <div className="notification-settings">
                   <div className="settings-intro">
@@ -1095,9 +1142,19 @@ function App() {
                           <h3>{listing.title}</h3>
                           <p>{formatMoney(listing.rent)} / mois · Ta part estimée : {formatMoney(getFees(listing.rent).occupant)}</p>
                         </div>
-                        <strong className="interest-count">
-                          {getListingInterestCount(listing.id)} personne{getListingInterestCount(listing.id) === 1 ? '' : 's'} intéressée{getListingInterestCount(listing.id) === 1 ? '' : 's'}
-                        </strong>
+                        <div className="space-listing-actions">
+                          <strong className="interest-count">
+                            {getListingInterestCount(listing.id)} personne{getListingInterestCount(listing.id) === 1 ? '' : 's'} intéressée{getListingInterestCount(listing.id) === 1 ? '' : 's'}
+                          </strong>
+                          <button
+                            className="delete-listing-button"
+                            type="button"
+                            disabled={deletingListingId !== null}
+                            onClick={() => handleDeleteListing(listing)}
+                          >
+                            {deletingListingId === listing.id ? 'Suppression…' : 'Supprimer'}
+                          </button>
+                        </div>
                       </article>
                     ))}
                   </div>

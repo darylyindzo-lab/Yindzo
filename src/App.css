@@ -91,7 +91,7 @@
   color: #355d70;
   background: transparent;
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -175,7 +175,7 @@
   min-height: 42px;
   padding-inline: 16px;
   border-radius: 7px;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .top-publish > span {
@@ -199,7 +199,7 @@
 .eyebrow,
 .section-kicker {
   color: #738078;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 1.3px;
 }
@@ -265,7 +265,7 @@
   border-radius: 50%;
   color: #234a40;
   background: #d9e8dd;
-  font-size: 8px;
+  font-size: 9px;
   font-weight: 800;
 }
 
@@ -281,13 +281,13 @@
 
 .hero-proof p {
   color: #78837d;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.55;
 }
 
 .hero-proof strong {
   color: #28443a;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .hero-visual {
@@ -320,7 +320,7 @@
   left: 22px;
   bottom: 20px;
   color: white;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -363,19 +363,19 @@
 
 .savings-card small {
   color: #88938d;
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .savings-card strong {
   color: #183b35;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .savings-note {
   padding-left: 9px;
   border-left: 1px solid #e9eee9;
   color: #9aa39e;
-  font-size: 8px;
+  font-size: 9px;
   line-height: 1.55;
 }
 
@@ -439,7 +439,7 @@
 
 .search-label {
   color: #52635b;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
 }
 
@@ -452,7 +452,7 @@
   color: #7d8881;
   background: transparent;
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .search-input-wrap input::placeholder {
@@ -489,7 +489,7 @@
   border-radius: 8px;
   color: #315d49;
   background: #f1f8f3;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .success-banner > span {
@@ -517,7 +517,7 @@
 
 .section-kicker {
   color: #348fbd;
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .section-heading h2,
@@ -532,7 +532,7 @@
 
 .section-heading p {
   color: #87918b;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .listing-count {
@@ -541,7 +541,7 @@
   gap: 8px;
   padding-bottom: 5px;
   color: #78847d;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .online-dot {
@@ -563,7 +563,7 @@
   color: #78847d;
   background: #fff;
   font: inherit;
-  font-size: 10px;
+  font-size: 11px;
   cursor: pointer;
   transition: all 150ms ease;
 }
@@ -626,7 +626,7 @@
   border-radius: 5px;
   color: #345b4d;
   background: #fff;
-  font-size: 8px;
+  font-size: 9px;
   font-weight: 700;
 }
 
@@ -650,7 +650,7 @@
 .listing-location {
   margin-bottom: 7px;
   color: #8b9690;
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .listing-location span {
@@ -673,7 +673,7 @@
   flex-wrap: wrap;
   gap: 7px;
   color: #8c9791;
-  font-size: 8px;
+  font-size: 9px;
 }
 
 .listing-meta i {
@@ -701,7 +701,7 @@
 
 .rent-price small {
   color: #97a09b;
-  font-size: 8px;
+  font-size: 9px;
   font-weight: 500;
 }
 
@@ -718,7 +718,7 @@
 
 .entry-price strong {
   color: #318fbe;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .card-link {
@@ -731,7 +731,7 @@
   color: #527567;
   background: transparent;
   font: inherit;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -745,7 +745,7 @@
 .demo-note {
   margin-top: 13px;
   color: #9aa39d;
-  font-size: 9px;
+  font-size: 10px;
   text-align: right;
 }
 
@@ -756,7 +756,7 @@
   border-radius: 9px;
   color: #426b7c;
   background: #f3f9fc;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.65;
 }
 
@@ -791,7 +791,7 @@
 .empty-state p {
   margin-bottom: 18px;
   color: #849089;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .space-tabs {
@@ -813,7 +813,7 @@
   color: #7d8982;
   background: transparent;
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -829,7 +829,7 @@
   border-radius: 12px;
   color: #527d91;
   background: #e8f4fa;
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .space-list {
@@ -864,7 +864,7 @@
 
 .interest-request-card > div > span {
   color: #819087;
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .interest-request-card h3 {
@@ -876,7 +876,7 @@
 .interest-request-card p {
   margin: 0;
   color: #677b70;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.6;
 }
 
@@ -889,7 +889,7 @@
 .interest-response-actions .button {
   min-height: 38px;
   padding: 0 15px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .availability-message {
@@ -897,7 +897,7 @@
   margin-top: 10px;
   padding: 10px 12px;
   border-radius: 7px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.55;
 }
 
@@ -926,18 +926,53 @@
 
 .space-listing-copy > span {
   color: #819087;
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .space-listing-copy h3 {
   margin: 4px 0;
   color: #244238;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .space-listing-copy p {
   color: #677b70;
-  font-size: 10px;
+  font-size: 11px;
+}
+
+.space-listing-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.delete-listing-button {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid #f0cfcb;
+  border-radius: 7px;
+  color: #a23d35;
+  background: #fff8f7;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.delete-listing-button:hover:not(:disabled) {
+  border-color: #dda9a3;
+  background: #fff0ee;
+}
+
+.delete-listing-button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.listing-action-error {
+  margin: -5px 0 14px;
 }
 
 .interest-count,
@@ -947,7 +982,7 @@
   border-radius: 20px;
   color: #327fa4;
   background: #eaf5fa;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
 }
 
@@ -966,7 +1001,7 @@
 .space-empty p {
   margin-bottom: 15px;
   color: #849089;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.6;
 }
 
@@ -989,7 +1024,7 @@
   color: #63808e;
   background: transparent;
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -1035,7 +1070,7 @@
 
 .profile-page-heading p {
   color: #7a8982;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .profile-signin {
@@ -1061,7 +1096,7 @@
 
 .profile-stats span {
   color: #77877f;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .profile-stats strong {
@@ -1107,7 +1142,7 @@
 .settings-intro p,
 .setting-row small {
   color: #87938c;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.6;
 }
 
@@ -1128,7 +1163,7 @@
 
 .setting-row strong {
   color: #345347;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .setting-row input[type='checkbox'] {
@@ -1178,7 +1213,7 @@
 .settings-note {
   margin: 12px 11px 0;
   color: #98a29c;
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .publish-page {
@@ -1201,7 +1236,7 @@
 
 .publish-page-header p {
   color: #859089;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .publish-form {
@@ -1216,7 +1251,7 @@
 
 .field-hint {
   color: #8b9790;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 400;
 }
 
@@ -1276,7 +1311,7 @@
   border-radius: 20px;
   color: #fff;
   background: #183b35c7;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .listing-detail-layout .detail-image {
@@ -1330,7 +1365,7 @@
 .how-intro > p {
   max-width: 285px;
   color: #859089;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.8;
 }
 
@@ -1341,7 +1376,7 @@
   color: #839087;
   background: transparent;
   font: inherit;
-  font-size: 10px;
+  font-size: 11px;
   text-align: left;
   cursor: pointer;
 }
@@ -1373,7 +1408,7 @@
   top: 17px;
   right: 16px;
   color: #b6c0b9;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
 }
 
@@ -1410,7 +1445,7 @@
 
 .step-card p {
   color: #89938d;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.7;
 }
 
@@ -1448,7 +1483,7 @@
 
 .publish-banner p {
   color: #859089;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .publish-banner .button {
@@ -1476,7 +1511,7 @@
 .footer p,
 .footer > span {
   color: #8a958e;
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .footer > span {
@@ -1538,7 +1573,7 @@
 .modal-intro {
   margin-bottom: 22px;
   color: #859089;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .modal-card form {
@@ -1556,7 +1591,7 @@
   display: grid;
   gap: 7px;
   color: #42584d;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
 }
 
@@ -1573,7 +1608,7 @@
   color: #294239;
   background: #fff;
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
@@ -1597,7 +1632,7 @@
   border-radius: 0 6px 6px 0;
   color: #587582;
   background: #edf7fb;
-  font-size: 9px;
+  font-size: 10px;
   line-height: 1.65;
 }
 
@@ -1637,12 +1672,12 @@
 
 .upload-field strong {
   color: #42584d;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .upload-field small {
   color: #929d96;
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .upload-previews {
@@ -1703,7 +1738,7 @@
 
 .payout-preview span {
   color: #526c5d;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
 }
 
@@ -1715,14 +1750,14 @@
 .payout-preview small,
 .privacy-note {
   color: #8b9790;
-  font-size: 9px;
+  font-size: 10px;
   line-height: 1.65;
 }
 
 .form-error {
   margin: 0;
   color: #a23d35;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.5;
 }
 
@@ -1748,7 +1783,7 @@
   color: #7e8b83;
   background: transparent;
   font: inherit;
-  font-size: 10px;
+  font-size: 11px;
   cursor: pointer;
 }
 
@@ -1769,7 +1804,7 @@
   border-radius: 7px;
   color: #487589;
   background: #edf7fb;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.6;
 }
 
@@ -1805,7 +1840,7 @@
 .detail-description {
   margin: 17px 0;
   color: #75827b;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.8;
 }
 
@@ -1822,12 +1857,12 @@
   justify-content: space-between;
   gap: 10px;
   color: #7c8981;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .detail-costs strong {
   color: #385b4d;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .detail-costs .total-cost {
@@ -1844,7 +1879,7 @@
 
 .total-cost small {
   color: #9aa49d;
-  font-size: 8px;
+  font-size: 9px;
   font-weight: 400;
 }
 
@@ -1945,7 +1980,7 @@
   }
 
   .main-nav a {
-    font-size: 9px;
+    font-size: 10px;
   }
 
   .main-nav a.active::after {
@@ -1979,7 +2014,7 @@
   .top-publish {
     min-height: 37px;
     padding: 0 10px;
-    font-size: 9px;
+    font-size: 10px;
   }
 
   .hero {
@@ -1995,7 +2030,7 @@
 
   .eyebrow {
     margin-bottom: 16px;
-    font-size: 8px;
+    font-size: 9px;
   }
 
   .hero h1 {
@@ -2006,7 +2041,7 @@
   .hero-description {
     max-width: 390px;
     margin: 15px 0 20px;
-    font-size: 12px;
+    font-size: 13px;
   }
 
   .hero-visual {
@@ -2027,7 +2062,7 @@
   }
 
   .savings-card strong {
-    font-size: 10px;
+    font-size: 11px;
   }
 
   .savings-card small,
@@ -2050,7 +2085,7 @@
 
   .search-input-wrap input,
   .search-type-wrap select {
-    font-size: 10px;
+    font-size: 11px;
   }
 
   .search-divider {
@@ -2066,7 +2101,7 @@
 
   .success-banner {
     margin: 0 0 20px;
-    font-size: 10px;
+    font-size: 11px;
   }
 
   .listings-section {
@@ -2100,7 +2135,7 @@
   .filter-chip {
     flex: 0 0 auto;
     padding: 8px 11px;
-    font-size: 9px;
+    font-size: 10px;
   }
 
   .listing-grid {
@@ -2138,7 +2173,7 @@
 
   .listing-content h3 {
     min-height: 0;
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .listing-meta {
@@ -2161,7 +2196,7 @@
   }
 
   .demo-note {
-    font-size: 8px;
+    font-size: 9px;
     text-align: left;
   }
 
@@ -2221,7 +2256,7 @@
 
   .profile-page-heading p {
     max-width: 235px;
-    font-size: 9px;
+    font-size: 10px;
     line-height: 1.5;
   }
 
@@ -2241,7 +2276,7 @@
   }
 
   .profile-stats span {
-    font-size: 9px;
+    font-size: 10px;
   }
 
   .profile-activity {
@@ -2260,7 +2295,7 @@
     min-height: 38px;
     gap: 5px;
     padding: 0 9px;
-    font-size: 9px;
+    font-size: 10px;
   }
 
   .my-space-section {
@@ -2268,6 +2303,7 @@
   }
 
   .space-listing {
+    flex-wrap: wrap;
     gap: 9px;
     padding: 8px;
   }
@@ -2278,18 +2314,30 @@
   }
 
   .space-listing-copy h3 {
-    font-size: 10px;
+    font-size: 11px;
+  }
+
+  .space-listing-copy {
+    flex: 1 1 calc(100% - 72px);
   }
 
   .space-listing-copy > span {
-    font-size: 8px;
+    font-size: 9px;
+  }
+
+  .space-listing-actions {
+    flex: 1 1 100%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-left: 67px;
   }
 
   .interest-count,
   .request-status {
     max-width: 105px;
     padding: 6px 7px;
-    font-size: 8px;
+    font-size: 9px;
     text-align: center;
   }
 
@@ -2362,7 +2410,7 @@
   }
 
   .publish-banner p {
-    font-size: 9px;
+    font-size: 10px;
     line-height: 1.6;
   }
 
@@ -2379,13 +2427,13 @@
   }
 
   .footer p {
-    font-size: 8px;
+    font-size: 9px;
   }
 
   .footer > span {
     width: 100%;
     margin: 0;
-    font-size: 8px;
+    font-size: 9px;
   }
 
   .modal-backdrop {
@@ -2412,7 +2460,7 @@
   .form-label select,
   .form-label textarea {
     padding: 10px;
-    font-size: 10px;
+    font-size: 11px;
   }
 
   .detail-modal {
