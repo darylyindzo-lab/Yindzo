@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   createInterestRequest,
   fetchInterestRequests,
@@ -16,7 +16,7 @@ import {
 } from './lib/supabase'
 import './App.css'
 
-const logoSrc = '/yindzo-logo.png'
+const logoSrc = `${import.meta.env.BASE_URL}yindzo-logo.png`
 
 type PropertyType = 'Maison' | 'Appartement' | 'Local'
 type AppPage = 'home' | 'profile' | 'listing' | 'publish'
@@ -31,9 +31,15 @@ type Listing = {
   rent: number
   description: string
   image: string
+  imageUrls?: string[]
   tag: string
   ownerName: string
   availabilityStatus: 'unconfirmed' | 'available' | 'unavailable'
+}
+
+type DraftPhoto = {
+  file: File
+  previewUrl: string
 }
 
 const initialListings: Listing[] = [
@@ -162,8 +168,10 @@ function App() {
   })
   const [formError, setFormError] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
-  const [draftImage, setDraftImage] = useState('')
-  const [draftImageFile, setDraftImageFile] = useState<File | null>(null)
+  const [draftPhotos, setDraftPhotos] = useState<DraftPhoto[]>([])
+  const draftPhotosRef = useRef<DraftPhoto[]>([])
+  const previewUrlsRef = useRef(new Set<string>())
+  const [selectedPhotoIndex, setSelectedPhotoIndex] = useState(0)
   const [draftRent, setDraftRent] = useState(50000)
   const [draftType, setDraftType] = useState<PropertyType>('Appartement')
   const [draftBedrooms, setDraftBedrooms] = useState(2)
@@ -202,6 +210,17 @@ function App() {
     currentPage === 'listing'
       ? listings.find((listing) => listing.id === getListingIdFromHash()) ?? null
       : null
+  const selectedListingImages = selectedListing
+    ? selectedListing.imageUrls?.length
+      ? selectedListing.imageUrls
+      : [selectedListing.image]
+    : []
+  const selectedPhotoIndexForListing = Math.min(selectedPhotoIndex, selectedListingImages.length - 1)
+
+  useEffect(
+    () => () => previewUrlsRef.current.forEach((previewUrl) => URL.revokeObjectURL(previewUrl)),
+    [],
+  )
 
   useEffect(() => {
     if (!supabase) return
@@ -368,11 +387,27 @@ function App() {
   }
 
   function navigateToListing(listing: Listing) {
+    setSelectedPhotoIndex(0)
     setCurrentPage('listing')
     if (window.location.hash !== `#annonce-${listing.id}`) {
       window.history.pushState(null, '', `#annonce-${listing.id}`)
     }
     window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function replaceDraftPhotos(photos: DraftPhoto[]) {
+    draftPhotosRef.current = photos
+    setDraftPhotos(photos)
+  }
+
+  function clearDraftPhotos(preservePreviews = false) {
+    if (!preservePreviews) {
+      draftPhotosRef.current.forEach(({ previewUrl }) => {
+        URL.revokeObjectURL(previewUrl)
+        previewUrlsRef.current.delete(previewUrl)
+      })
+    }
+    replaceDraftPhotos([])
   }
 
   async function handlePublish(event: FormEvent<HTMLFormElement>) {
@@ -393,6 +428,19 @@ function App() {
       return
     }
 
+    if (draftPhotos.length > 12) {
+      setFormError('Tu peux ajouter jusqu’à 12 photos par annonce.')
+      return
+    }
+    if (draftPhotos.some(({ file }) => !['image/jpeg', 'image/png', 'image/webp'].includes(file.type))) {
+      setFormError('Les photos doivent être au format JPG, PNG ou WebP.')
+      return
+    }
+    if (draftPhotos.some(({ file }) => file.size > 5 * 1024 * 1024)) {
+      setFormError('Chaque photo ne peut pas dépasser 5 Mo.')
+      return
+    }
+
     if (hasSupabaseSettings) {
       if (!supabase) {
         setFormError(supabaseConfigurationError || 'La connexion Supabase n’est pas configurée.')
@@ -407,15 +455,6 @@ function App() {
         setFormError('Crée ton compte ou connecte-toi pour publier ton annonce.')
         return
       }
-      if (draftImageFile && !['image/jpeg', 'image/png', 'image/webp'].includes(draftImageFile.type)) {
-        setFormError('La photo doit être au format JPG, PNG ou WebP.')
-        return
-      }
-      if (draftImageFile && draftImageFile.size > 5 * 1024 * 1024) {
-        setFormError('La photo ne peut pas dépasser 5 Mo.')
-        return
-      }
-
       setIsPublishing(true)
       setFormError('')
       try {
@@ -427,14 +466,13 @@ function App() {
           bedrooms: Number(formData.get('bedrooms')) || 0,
           rent,
           description,
-          imageFile: draftImageFile,
+          imageFiles: draftPhotos.map(({ file }) => file),
         })
         setListings((current) => [newListing, ...current])
         setMyListingIds((current) => [newListing.id, ...current])
         setSearchText('')
         setSelectedType('Tous les biens')
-        setDraftImage('')
-        setDraftImageFile(null)
+        clearDraftPhotos()
         setDraftRent(50000)
         setDraftType('Appartement')
         setDraftBedrooms(2)
@@ -460,8 +498,9 @@ function App() {
       rent,
       description,
       image:
-        draftImage ||
+        draftPhotos[0]?.previewUrl ||
         'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=960&q=85',
+      imageUrls: draftPhotos.map(({ previewUrl }) => previewUrl),
       tag: 'Nouvelle annonce',
       ownerName: userName || 'Annonceur',
       availabilityStatus: 'unconfirmed',
@@ -471,8 +510,7 @@ function App() {
     setSearchText('')
     setSelectedType('Tous les biens')
     setModal(null)
-    setDraftImage('')
-    setDraftImageFile(null)
+    clearDraftPhotos(true)
     setDraftRent(50000)
     setDraftType('Appartement')
     setDraftBedrooms(2)
@@ -1196,7 +1234,34 @@ function App() {
             </button>
             <div className="listing-detail-layout">
               <div className="detail-visual">
-                <img className="detail-image" src={selectedListing.image} alt={selectedListing.title} />
+                <img
+                  className="detail-image"
+                  src={selectedListingImages[selectedPhotoIndexForListing] ?? selectedListing.image}
+                  alt={`${selectedListing.title} — photo ${selectedPhotoIndexForListing + 1}`}
+                />
+                {selectedListingImages.length > 1 && (
+                  <>
+                    <button
+                      className="gallery-arrow gallery-arrow-previous"
+                      type="button"
+                      aria-label="Photo précédente"
+                      onClick={() => setSelectedPhotoIndex((index) => (index - 1 + selectedListingImages.length) % selectedListingImages.length)}
+                    >
+                      ‹
+                    </button>
+                    <button
+                      className="gallery-arrow gallery-arrow-next"
+                      type="button"
+                      aria-label="Photo suivante"
+                      onClick={() => setSelectedPhotoIndex((index) => (index + 1) % selectedListingImages.length)}
+                    >
+                      ›
+                    </button>
+                    <span className="gallery-counter" aria-live="polite">
+                      {selectedPhotoIndexForListing + 1} / {selectedListingImages.length}
+                    </span>
+                  </>
+                )}
                 <span className="listing-tag">{selectedListing.tag}</span>
               </div>
               <div className="detail-body">
@@ -1325,16 +1390,56 @@ function App() {
               </p>
               <label className="upload-field">
                 <span className="upload-icon">＋</span>
-                <span><strong>{draftImage ? 'Photo ajoutée' : 'Ajouter une photo'}</strong><small>Choisis une image depuis ton appareil</small></span>
-                <input type="file" accept="image/*" onChange={(event) => {
-                  const file = event.currentTarget.files?.[0]
-                  if (file) {
-                    setDraftImageFile(file)
-                    setDraftImage(URL.createObjectURL(file))
+                <span>
+                  <strong>{draftPhotos.length ? `${draftPhotos.length} photo${draftPhotos.length > 1 ? 's' : ''} ajoutée${draftPhotos.length > 1 ? 's' : ''}` : 'Ajouter des photos'}</strong>
+                  <small>JPG, PNG ou WebP · 5 Mo max par photo · jusqu’à 12 photos</small>
+                </span>
+                <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => {
+                  const files = Array.from(event.currentTarget.files ?? [])
+                  event.currentTarget.value = ''
+                  if (!files.length) return
+                  if (files.length > 12) {
+                    setFormError('Tu peux sélectionner jusqu’à 12 photos par annonce.')
+                    return
                   }
+                  if (files.some((file) => !['image/jpeg', 'image/png', 'image/webp'].includes(file.type))) {
+                    setFormError('Les photos doivent être au format JPG, PNG ou WebP.')
+                    return
+                  }
+                  if (files.some((file) => file.size > 5 * 1024 * 1024)) {
+                    setFormError('Chaque photo ne peut pas dépasser 5 Mo.')
+                    return
+                  }
+                  draftPhotosRef.current.forEach(({ previewUrl }) => {
+                    URL.revokeObjectURL(previewUrl)
+                    previewUrlsRef.current.delete(previewUrl)
+                  })
+                  const photos = files.map((file) => ({ file, previewUrl: URL.createObjectURL(file) }))
+                  photos.forEach(({ previewUrl }) => previewUrlsRef.current.add(previewUrl))
+                  replaceDraftPhotos(photos)
+                  setFormError('')
                 }} />
               </label>
-              {draftImage && <img className="upload-preview" src={draftImage} alt="Aperçu de la photo choisie" />}
+              {draftPhotos.length > 0 && (
+                <div className="upload-previews">
+                  {draftPhotos.map(({ previewUrl, file }, index) => (
+                    <div className="upload-preview-item" key={`${file.name}-${file.lastModified}-${index}`}>
+                      <img src={previewUrl} alt={`Aperçu ${index + 1} : ${file.name}`} />
+                      <button
+                        type="button"
+                        aria-label={`Retirer la photo ${index + 1}`}
+                        onClick={() => {
+                          URL.revokeObjectURL(previewUrl)
+                          previewUrlsRef.current.delete(previewUrl)
+                          replaceDraftPhotos(draftPhotos.filter((photo) => photo.previewUrl !== previewUrl))
+                        }}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
               <div className="payout-preview">
                 <div><span>Commission payée par le preneur</span><strong>{formatMoney(draftFees?.total ?? 0)}</strong></div>
                 <div><span>Ta part (3/4)</span><strong>{formatMoney(draftFees?.occupant ?? 0)}</strong></div>

@@ -28,7 +28,8 @@ Dans les paramètres du dépôt, choisir **Settings → Pages → Build and depl
 2. Dans Supabase Auth, activer le fournisseur Phone, désactiver la confirmation du téléphone pour créer la session immédiatement sans code SMS, et autoriser les mots de passe d’au moins 8 caractères.
 3. Exécuter `supabase/migrations/20261219223000_create_listings.sql` dans le SQL Editor Supabase si ce n’est pas déjà fait. Elle crée `public.listings`, configure les règles RLS et le bucket public `listing-images`.
 4. Exécuter ensuite `supabase/migrations/20261220003000_listing_interest_requests.sql`. Elle ajoute les réponses de disponibilité, crée `public.listing_interests`, applique les règles RLS et active les mises à jour en temps réel.
-5. Relancer le serveur de développement. Les visiteurs peuvent consulter les annonces ; après inscription ou connexion, ils peuvent publier et envoyer une demande préremplie pour une annonce. L’annonceur répond « OUI » ou « NON » dans « Mon espace ». Les photos JPG, PNG ou WebP jusqu’à 5 Mo sont envoyées dans Supabase Storage.
+5. Exécuter enfin `supabase/migrations/20261222010000_listing_multiple_images.sql`. Elle ajoute la prise en charge de 12 photos par annonce et conserve les images des annonces existantes.
+6. Relancer le serveur de développement. Les visiteurs peuvent consulter les annonces ; après inscription ou connexion, ils peuvent publier et envoyer une demande préremplie pour une annonce. L’annonceur répond « OUI » ou « NON » dans « Mon espace ». Jusqu’à 12 photos JPG, PNG ou WebP de 5 Mo maximum chacune sont envoyées dans Supabase Storage.
 
 La lecture publique est protégée par RLS ; chaque utilisateur connecté ne peut créer, modifier ou supprimer que ses propres annonces. Sans variables Supabase, l’application conserve ses annonces de démonstration.
 

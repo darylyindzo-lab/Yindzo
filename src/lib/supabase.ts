@@ -24,7 +24,7 @@ export type NewListing = {
   bedrooms: number
   rent: number
   description: string
-  imageFile: File | null
+  imageFiles: File[]
 }
 
 export type InterestStatus = 'pending' | 'available' | 'unavailable'
@@ -49,6 +49,7 @@ type ListingRow = {
   rent: number
   description: string
   image_url: string | null
+  image_urls: string[]
   owner_name: string
   availability_status: 'unconfirmed' | 'available' | 'unavailable'
 }
@@ -78,6 +79,8 @@ function isListingRow(value: unknown): value is ListingRow {
     typeof row.rent === 'number' &&
     typeof row.description === 'string' &&
     (typeof row.image_url === 'string' || row.image_url === null) &&
+    Array.isArray(row.image_urls) &&
+    row.image_urls.every((imageUrl) => typeof imageUrl === 'string') &&
     typeof row.owner_name === 'string' &&
     (row.availability_status === 'unconfirmed' ||
       row.availability_status === 'available' ||
@@ -110,8 +113,10 @@ function mapListing(row: ListingRow) {
     rent: row.rent,
     description: row.description,
     image:
+      row.image_urls[0] ??
       row.image_url ??
       'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=960&q=85',
+    imageUrls: row.image_urls.length ? row.image_urls : row.image_url ? [row.image_url] : [],
     tag: 'Annonce publiée',
     ownerName: row.owner_name,
     availabilityStatus: row.availability_status,
@@ -138,7 +143,7 @@ export async function fetchPublishedListings() {
 
   const { data, error } = await supabase
     .from('listings')
-    .select('id, title, neighborhood, property_type, bedrooms, rent, description, image_url, owner_name, availability_status')
+    .select('id, title, neighborhood, property_type, bedrooms, rent, description, image_url, image_urls, owner_name, availability_status')
     .eq('status', 'published')
     .order('created_at', { ascending: false })
 
@@ -161,7 +166,7 @@ export async function fetchMyListings(userId: string) {
 
   const { data, error } = await supabase
     .from('listings')
-    .select('id, title, neighborhood, property_type, bedrooms, rent, description, image_url, owner_name, availability_status')
+    .select('id, title, neighborhood, property_type, bedrooms, rent, description, image_url, image_urls, owner_name, availability_status')
     .eq('user_id', userId)
     .eq('status', 'published')
     .order('created_at', { ascending: false })
@@ -183,49 +188,73 @@ export async function publishListing(listing: NewListing) {
     throw new Error(supabaseConfigurationError || 'La connexion Supabase n’est pas configurée.')
   }
 
+  if (listing.imageFiles.length > 12) {
+    throw new Error('Une annonce ne peut pas contenir plus de 12 photos.')
+  }
+
+  const storage = supabase.storage.from('listing-images')
+  const uploadedPaths: string[] = []
+  const imageUrls: string[] = []
   let imageUrl: string | null = null
-  if (listing.imageFile) {
-    const safeFileName = listing.imageFile.name.replace(/[^a-zA-Z0-9._-]/g, '-')
-    const imagePath = `${listing.userId}/${crypto.randomUUID()}-${safeFileName}`
-    const { error: uploadError } = await supabase.storage
-      .from('listing-images')
-      .upload(imagePath, listing.imageFile, {
+  let publishedListing: unknown = null
+
+  try {
+    for (const imageFile of listing.imageFiles) {
+      const safeFileName = imageFile.name.replace(/[^a-zA-Z0-9._-]/g, '-')
+      const imagePath = `${listing.userId}/${crypto.randomUUID()}-${safeFileName}`
+      const { error: uploadError } = await storage.upload(imagePath, imageFile, {
         cacheControl: '3600',
-        contentType: listing.imageFile.type,
+        contentType: imageFile.type,
         upsert: false,
       })
 
-    if (uploadError) {
-      throw new Error(`Impossible d’envoyer la photo : ${uploadError.message}`)
+      if (uploadError) {
+        throw new Error(`Impossible d’envoyer une photo : ${uploadError.message}`)
+      }
+
+      uploadedPaths.push(imagePath)
+      imageUrls.push(storage.getPublicUrl(imagePath).data.publicUrl)
     }
 
-    imageUrl = supabase.storage.from('listing-images').getPublicUrl(imagePath).data.publicUrl
+    imageUrl = imageUrls[0] ?? null
+
+    const { data, error } = await supabase
+      .from('listings')
+      .insert({
+        user_id: listing.userId,
+        title: listing.title,
+        neighborhood: listing.neighborhood,
+        property_type: listing.type,
+        bedrooms: listing.bedrooms,
+        rent: listing.rent,
+        description: listing.description,
+        image_url: imageUrl,
+        image_urls: imageUrls,
+      })
+      .select('id, title, neighborhood, property_type, bedrooms, rent, description, image_url, image_urls, owner_name, availability_status')
+      .single()
+
+    if (error) {
+      throw new Error(`Impossible de publier l’annonce : ${error.message}`)
+    }
+
+    publishedListing = data
+  } catch (error) {
+    if (uploadedPaths.length) {
+      const { error: cleanupError } = await storage.remove(uploadedPaths)
+      if (cleanupError) {
+        const originalMessage = error instanceof Error ? error.message : 'Erreur inconnue.'
+        throw new Error(`${originalMessage} Le nettoyage des photos envoyées a aussi échoué : ${cleanupError.message}`)
+      }
+    }
+    throw error
   }
 
-  const { data, error } = await supabase
-    .from('listings')
-    .insert({
-      user_id: listing.userId,
-      title: listing.title,
-      neighborhood: listing.neighborhood,
-      property_type: listing.type,
-      bedrooms: listing.bedrooms,
-      rent: listing.rent,
-      description: listing.description,
-      image_url: imageUrl,
-    })
-    .select('id, title, neighborhood, property_type, bedrooms, rent, description, image_url, owner_name, availability_status')
-    .single()
-
-  if (error) {
-    throw new Error(`Impossible de publier l’annonce : ${error.message}`)
-  }
-
-  if (!isListingRow(data)) {
+  if (!isListingRow(publishedListing)) {
     throw new Error('Supabase a renvoyé une annonce publiée avec un format inattendu.')
   }
 
-  return mapListing(data)
+  return mapListing(publishedListing)
 }
 
 export async function fetchInterestRequests(userId: string) {
