@@ -777,7 +777,7 @@ function App() {
   }
 
   return (
-    <div className="app-shell" id="accueil">
+    <div className={`app-shell${currentPage === 'home' ? ' home-page' : ''}`} id="accueil">
       <header className="topbar">
         <a className="brand" href="#accueil" onClick={resetPage} aria-label="Yindzo, accueil">
           <span className="brand-mark" aria-hidden="true"><img src={logoSrc} alt="" /></span>
@@ -867,8 +867,14 @@ function App() {
           <>
         <section className="hero">
           <div className="hero-copy">
-            <div className="eyebrow"><span className="eyebrow-dot" /> La location, sans détour</div>
+            <div className="eyebrow">
+              <span className="eyebrow-pin" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M12 22s7-5.2 7-12a7 7 0 1 0-14 0c0 6.8 7 12 7 12Z" /><circle cx="12" cy="10" r="2.5" /></svg>
+              </span>
+              La location, sans détour
+            </div>
             <h1>Le prochain chez-toi,<br />sans <span>frais cachés.</span></h1>
+            <span className="hero-accent" aria-hidden="true" />
             <p className="hero-description">
               Trouve ton logement directement auprès de la personne qui y habite.
               Des annonces transparentes, des échanges simples, et moins de frais.
