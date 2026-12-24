@@ -479,6 +479,31 @@
   cursor: pointer;
 }
 
+.country-filter {
+  display: grid;
+  flex: 0 0 180px;
+  min-width: 0;
+  gap: 4px;
+}
+
+.country-filter select {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  color: #66746d;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.country-filter-hint {
+  color: #829087;
+  font-size: 9px;
+  line-height: 1.25;
+}
+
 .search-divider {
   width: 1px;
   height: 37px;
@@ -2248,9 +2273,14 @@
   }
 
   .home-page .search-input-wrap input,
-  .home-page .search-type-wrap select {
+  .home-page .search-type-wrap select,
+  .home-page .country-filter select {
     color: #52647d;
     font-size: 13px;
+  }
+
+  .home-page .country-filter-hint {
+    color: #6b7d94;
   }
 
   .home-page .search-divider {
@@ -2469,8 +2499,14 @@
     min-height: 48px;
   }
 
+  .country-filter {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
   .search-input-wrap input,
-  .search-type-wrap select {
+  .search-type-wrap select,
+  .country-filter select {
     font-size: 11px;
   }
 

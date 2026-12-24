@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { getAfricanCountry } from './countries'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim()
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim()
@@ -24,6 +25,7 @@ export type NewListing = {
   bedrooms: number
   rent: number
   description: string
+  countryCode: string
   imageFiles: File[]
 }
 
@@ -48,6 +50,7 @@ type ListingRow = {
   bedrooms: number
   rent: number
   description: string
+  country_code: string
   image_url: string | null
   image_urls: string[]
   owner_name: string
@@ -78,6 +81,9 @@ function isListingRow(value: unknown): value is ListingRow {
     typeof row.bedrooms === 'number' &&
     typeof row.rent === 'number' &&
     typeof row.description === 'string' &&
+    typeof row.country_code === 'string' &&
+    /^[A-Z]{2}$/.test(row.country_code) &&
+    getAfricanCountry(row.country_code) !== null &&
     (typeof row.image_url === 'string' || row.image_url === null) &&
     Array.isArray(row.image_urls) &&
     row.image_urls.every((imageUrl) => typeof imageUrl === 'string') &&
@@ -112,6 +118,7 @@ function mapListing(row: ListingRow) {
     bedrooms: row.bedrooms,
     rent: row.rent,
     description: row.description,
+    countryCode: row.country_code,
     image:
       row.image_urls[0] ??
       row.image_url ??
@@ -143,7 +150,7 @@ export async function fetchPublishedListings() {
 
   const { data, error } = await supabase
     .from('listings')
-    .select('id, title, neighborhood, property_type, bedrooms, rent, description, image_url, image_urls, owner_name, availability_status')
+    .select('id, title, neighborhood, property_type, bedrooms, rent, description, country_code, image_url, image_urls, owner_name, availability_status')
     .eq('status', 'published')
     .order('created_at', { ascending: false })
 
@@ -166,7 +173,7 @@ export async function fetchMyListings(userId: string) {
 
   const { data, error } = await supabase
     .from('listings')
-    .select('id, title, neighborhood, property_type, bedrooms, rent, description, image_url, image_urls, owner_name, availability_status')
+    .select('id, title, neighborhood, property_type, bedrooms, rent, description, country_code, image_url, image_urls, owner_name, availability_status')
     .eq('user_id', userId)
     .eq('status', 'published')
     .order('created_at', { ascending: false })
@@ -228,10 +235,11 @@ export async function publishListing(listing: NewListing) {
         bedrooms: listing.bedrooms,
         rent: listing.rent,
         description: listing.description,
+        country_code: listing.countryCode,
         image_url: imageUrl,
         image_urls: imageUrls,
       })
-      .select('id, title, neighborhood, property_type, bedrooms, rent, description, image_url, image_urls, owner_name, availability_status')
+      .select('id, title, neighborhood, property_type, bedrooms, rent, description, country_code, image_url, image_urls, owner_name, availability_status')
       .single()
 
     if (error) {

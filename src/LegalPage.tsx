@@ -38,7 +38,7 @@ const legalCopy = {
         title: 'Données traitées et finalités',
         paragraphs: [
           'Lors de la création d’un compte, Yindzo utilise le prénom et le numéro de téléphone fournis. Le mot de passe est saisi auprès de Supabase Auth pour l’authentification.',
-          'Les annonces peuvent contenir un titre, un quartier, un type de logement, un nombre de chambres, un loyer, une description et jusqu’à 12 photos. Les demandes d’intérêt associent l’annonce concernée aux comptes participants, à leur prénom, au statut de la demande et à ses dates.',
+          'Les annonces peuvent contenir un titre, un quartier, un pays, un type de logement, un nombre de chambres, un loyer, une description et jusqu’à 12 photos. Les demandes d’intérêt associent l’annonce concernée aux comptes participants, à leur prénom, au statut de la demande et à ses dates.',
           'Ces données servent à gérer les comptes, publier et consulter les annonces, transmettre les demandes d’intérêt et afficher les réponses de disponibilité.',
         ],
       },
@@ -100,7 +100,7 @@ const legalCopy = {
         title: 'Data processed and purposes',
         paragraphs: [
           'When an account is created, Yindzo uses the first name and phone number provided. The password is submitted to Supabase Auth for authentication.',
-          'Listings may include a title, neighbourhood, property type, bedroom count, rent, description and up to 12 photos. Interest requests associate the listing with the participating accounts, their first names, request status and timestamps.',
+          'Listings may include a title, neighbourhood, country, property type, bedroom count, rent, description and up to 12 photos. Interest requests associate the listing with the participating accounts, their first names, request status and timestamps.',
           'This data is used to manage accounts, publish and browse listings, deliver interest requests and display availability responses.',
         ],
       },

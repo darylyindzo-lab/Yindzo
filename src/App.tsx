@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   createInterestRequest,
   deletePublishedListing,
@@ -15,10 +15,22 @@ import {
   type InterestRequest,
   type InterestStatus,
 } from './lib/supabase'
+import {
+  AFRICAN_COUNTRIES,
+  DEFAULT_COUNTRY_CODE,
+  convertXofToLocalCurrency,
+  getAfricanCountry,
+  getAfricanCountryCodeFromPhone,
+  getCountryFeePolicy,
+  getCountryCurrencyCode,
+  FEE_RATE_REFERENCE_DATE,
+  normalizeSearchText,
+} from './lib/countries'
 import LegalPage from './LegalPage'
 import './App.css'
 
 const logoSrc = `${import.meta.env.BASE_URL}yindzo-logo.png`
+const preferredCountryStorageKey = 'yindzo-preferred-country'
 
 type PropertyType = 'Maison' | 'Appartement' | 'Local'
 type AppPage = 'home' | 'profile' | 'listing' | 'publish' | 'legal'
@@ -32,6 +44,7 @@ type Listing = {
   bedrooms: number
   rent: number
   description: string
+  countryCode: string
   image: string
   imageUrls?: string[]
   tag: string
@@ -54,6 +67,7 @@ const initialListings: Listing[] = [
     rent: 50000,
     description:
       'Un studio propre et lumineux, proche des commerces et des transports. Cuisine séparée, salle d’eau privative et cour sécurisée. Je libère les lieux à la fin du mois.',
+    countryCode: 'CI',
     image:
       'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=960&q=85',
     tag: 'Bon plan',
@@ -69,6 +83,7 @@ const initialListings: Listing[] = [
     rent: 85000,
     description:
       'Appartement agréable avec deux chambres, salon, cuisine et balcon. Quartier calme, accès facile aux commerces. Disponible dès le 1er du mois prochain.',
+    countryCode: 'CI',
     image:
       'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=960&q=85',
     tag: 'Disponible bientôt',
@@ -84,6 +99,7 @@ const initialListings: Listing[] = [
     rent: 150000,
     description:
       'Maison de trois chambres et salon, avec une petite cour et un espace de stationnement. Le voisinage est tranquille et les pièces sont bien aérées.',
+    countryCode: 'CI',
     image:
       'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=960&q=85',
     tag: 'Visite possible',
@@ -99,6 +115,7 @@ const initialListings: Listing[] = [
     rent: 120000,
     description:
       'Bel appartement avec salon spacieux, deux chambres et cuisine aménagée. À proximité des transports, des écoles et des commerces.',
+    countryCode: 'CI',
     image:
       'https://images.unsplash.com/photo-1600566753086-00f18fb6b3ea?auto=format&fit=crop&w=960&q=85',
     tag: 'Coup de cœur',
@@ -126,12 +143,18 @@ function getInitialPage(): AppPage {
   return getListingIdFromHash(hash) ? 'listing' : 'home'
 }
 
-function formatMoney(amount: number) {
-  return `${new Intl.NumberFormat('fr-FR').format(amount)} FCFA`
+function formatMoney(amount: number, countryCode: string) {
+  return new Intl.NumberFormat('fr-FR', {
+    style: 'currency',
+    currency: getCountryCurrencyCode(countryCode),
+    currencyDisplay: 'code',
+    maximumFractionDigits: 0,
+  }).format(amount)
 }
 
-function getFees(rent: number) {
-  const total = rent < 35000 ? 8000 : Math.round(rent / 4)
+function getFees(rent: number, countryCode: string) {
+  const { fixedFee, rentThreshold } = getCountryFeePolicy(countryCode)
+  const total = rent < rentThreshold ? fixedFee : Math.round(rent / 4)
   const platform = Math.round(total / 4)
   const occupant = total - platform
   return { occupant, platform, total }
@@ -139,6 +162,11 @@ function getFees(rent: number) {
 
 function containsBlockedPhone(text: string) {
   return /(?:^|[^\d])(?:04|05|06)(?:[\s().-]*\d){3,}/.test(text)
+}
+
+function getInitialCountryCode() {
+  const storedCountryCode = window.localStorage.getItem(preferredCountryStorageKey)
+  return getAfricanCountry(storedCountryCode)?.code ?? DEFAULT_COUNTRY_CODE
 }
 
 function App() {
@@ -154,6 +182,11 @@ function App() {
   const [deletingListingId, setDeletingListingId] = useState<string | null>(null)
   const [searchText, setSearchText] = useState('')
   const [selectedType, setSelectedType] = useState('Tous les biens')
+  const [selectedCountryCode, setSelectedCountryCode] = useState(getInitialCountryCode)
+  const [hasCountryPreference, setHasCountryPreference] = useState(
+    () => window.localStorage.getItem(preferredCountryStorageKey) !== null,
+  )
+  const countryPreferenceSetRef = useRef(hasCountryPreference)
   const [modal, setModal] = useState<'account' | null>(null)
   const [accountMode, setAccountMode] = useState<'signup' | 'login'>('signup')
   const [userName, setUserName] = useState('')
@@ -177,23 +210,42 @@ function App() {
   const draftPhotosRef = useRef<DraftPhoto[]>([])
   const previewUrlsRef = useRef(new Set<string>())
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState(0)
-  const [draftRent, setDraftRent] = useState(50000)
+  const [draftRent, setDraftRent] = useState(0)
+  const [draftCountryCode, setDraftCountryCode] = useState(selectedCountryCode)
   const [draftType, setDraftType] = useState<PropertyType>('Appartement')
   const [draftBedrooms, setDraftBedrooms] = useState(2)
 
+  useEffect(() => {
+    if (hasCountryPreference) {
+      window.localStorage.setItem(preferredCountryStorageKey, selectedCountryCode)
+    }
+  }, [hasCountryPreference, selectedCountryCode])
+
+  const setCountryPreference = useCallback((countryCode: string) => {
+    countryPreferenceSetRef.current = true
+    setHasCountryPreference(true)
+    setSelectedCountryCode(countryCode)
+  }, [])
+
   const filteredListings = useMemo(() => {
-    const query = searchText.trim().toLocaleLowerCase('fr')
-    return listings.filter((listing) => {
-      const matchesQuery =
-        !query ||
-        `${listing.neighborhood} ${listing.title} ${listing.type}`
-          .toLocaleLowerCase('fr')
-          .includes(query)
-      const matchesType =
-        selectedType === 'Tous les biens' || listing.type === selectedType
-      return matchesQuery && matchesType
-    })
-  }, [listings, searchText, selectedType])
+    const query = normalizeSearchText(searchText.trim())
+    return listings
+      .filter((listing) => {
+        const country = getAfricanCountry(listing.countryCode)
+        const searchableText = normalizeSearchText(
+          `${listing.neighborhood} ${listing.title} ${listing.type} ${country?.nameFr ?? ''} ${country?.nameEn ?? ''} ${country?.searchNames?.join(' ') ?? ''} ${listing.countryCode} ${country?.dialCode ?? ''}`,
+        )
+        const matchesQuery =
+          !query || searchableText.includes(query)
+        const matchesType = selectedType === 'Tous les biens' || listing.type === selectedType
+        return matchesQuery && matchesType
+      })
+      .sort(
+        (left, right) =>
+          Number(right.countryCode === selectedCountryCode) -
+          Number(left.countryCode === selectedCountryCode),
+      )
+  }, [listings, searchText, selectedCountryCode, selectedType])
 
   const myListings = useMemo(
     () => listings.filter((listing) => myListingIds.includes(listing.id)),
@@ -231,9 +283,18 @@ function App() {
     if (!supabase) return
 
     let active = true
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return
       setUserId(session?.user.id ?? null)
+      const phoneCountryCode = getAfricanCountryCodeFromPhone(session?.user.phone)
+      if (
+        phoneCountryCode &&
+        (event === 'SIGNED_IN' ||
+          (event === 'INITIAL_SESSION' && !countryPreferenceSetRef.current))
+      ) {
+        setCountryPreference(phoneCountryCode)
+        setDraftCountryCode(phoneCountryCode)
+      }
       const firstName = session?.user.user_metadata.first_name
       setUserName(
         typeof firstName === 'string' && firstName ? firstName : session ? 'Mon compte' : '',
@@ -250,6 +311,11 @@ function App() {
       } else {
         const session = data.session
         setUserId(session?.user.id ?? null)
+        const phoneCountryCode = getAfricanCountryCodeFromPhone(session?.user.phone)
+        if (phoneCountryCode && !countryPreferenceSetRef.current) {
+          setCountryPreference(phoneCountryCode)
+          setDraftCountryCode(phoneCountryCode)
+        }
         const firstName = session?.user.user_metadata.first_name
         setUserName(
           typeof firstName === 'string' && firstName ? firstName : session ? 'Mon compte' : '',
@@ -262,7 +328,7 @@ function App() {
       active = false
       authListener.subscription.unsubscribe()
     }
-  }, [])
+  }, [setCountryPreference])
 
   useEffect(() => {
     if (!hasSupabaseSettings) return
@@ -386,6 +452,7 @@ function App() {
     setFormError('')
     setSuccessMessage('')
     setModal(null)
+    setDraftCountryCode(selectedCountryCode)
     setCurrentPage('publish')
     if (window.location.hash !== '#deposer') {
       window.history.pushState(null, '', '#deposer')
@@ -469,7 +536,13 @@ function App() {
     const type = isPropertyType(submittedType) ? submittedType : 'Appartement'
     const rent = Number(formData.get('rent'))
     const description = String(formData.get('description') ?? '').trim()
+    const countryCode = String(formData.get('countryCode') ?? '')
     const fullText = `${title} ${neighborhood} ${description}`
+
+    if (!getAfricanCountry(countryCode)) {
+      setFormError('Choisis un pays valide pour cette annonce.')
+      return
+    }
 
     if (containsBlockedPhone(fullText)) {
       setFormError(
@@ -516,6 +589,7 @@ function App() {
           bedrooms: Number(formData.get('bedrooms')) || 0,
           rent,
           description,
+          countryCode,
           imageFiles: draftPhotos.map(({ file }) => file),
         })
         setListings((current) => [newListing, ...current])
@@ -523,7 +597,8 @@ function App() {
         setSearchText('')
         setSelectedType('Tous les biens')
         clearDraftPhotos()
-        setDraftRent(50000)
+        setDraftRent(0)
+        setDraftCountryCode(selectedCountryCode)
         setDraftType('Appartement')
         setDraftBedrooms(2)
         setSpaceTab('listings')
@@ -547,6 +622,7 @@ function App() {
       bedrooms: Number(formData.get('bedrooms')) || 0,
       rent,
       description,
+      countryCode,
       image:
         draftPhotos[0]?.previewUrl ||
         'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=960&q=85',
@@ -561,7 +637,8 @@ function App() {
     setSelectedType('Tous les biens')
     setModal(null)
     clearDraftPhotos(true)
-    setDraftRent(50000)
+    setDraftRent(0)
+    setDraftCountryCode(selectedCountryCode)
     setDraftType('Appartement')
     setDraftBedrooms(2)
     setSpaceTab('listings')
@@ -620,6 +697,11 @@ function App() {
         }
 
         setUserId(result.data.session.user.id)
+        const phoneCountryCode = getAfricanCountryCodeFromPhone(result.data.session.user.phone)
+        if (phoneCountryCode) {
+          setCountryPreference(phoneCountryCode)
+          setDraftCountryCode(phoneCountryCode)
+        }
         const sessionName = result.data.session.user.user_metadata.first_name
         setUserName(typeof sessionName === 'string' && sessionName ? sessionName : firstName || 'Mon compte')
         setModal(null)
@@ -636,6 +718,11 @@ function App() {
       return
     }
 
+    const phoneCountryCode = getAfricanCountryCodeFromPhone(phone)
+    if (phoneCountryCode) {
+      setCountryPreference(phoneCountryCode)
+      setDraftCountryCode(phoneCountryCode)
+    }
     setUserName(firstName || 'Mon compte')
     setModal(null)
     setSuccessMessage('Session de démonstration ouverte. Aucun compte n’est enregistré.')
@@ -768,11 +855,15 @@ function App() {
     }, 0)
   }
 
-  const selectedFees = selectedListing ? getFees(selectedListing.rent) : null
+  const selectedFees = selectedListing
+    ? getFees(selectedListing.rent, selectedListing.countryCode)
+    : null
+  const selectedCountryFeePolicy = getCountryFeePolicy(selectedCountryCode)
+  const draftFeePolicy = getCountryFeePolicy(draftCountryCode)
   const selectedInterestRequest = selectedListing
     ? sentInterestRequests.find((request) => request.listingId === selectedListing.id)
     : undefined
-  const draftFees = draftRent > 0 ? getFees(draftRent) : null
+  const draftFees = draftRent > 0 ? getFees(draftRent, draftCountryCode) : null
   const sentRequestCount = hasSupabaseSettings ? sentInterestRequests.length : requestedListings.length
   const receivedRequestCount = receivedInterestRequests.length
 
@@ -829,7 +920,7 @@ function App() {
 
       {currentPage === 'home' && (
         <section className="search-panel" aria-label="Recherche de logement">
-          <label className="search-field">
+          <div className="search-field">
             <span className="field-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 4.5 4.5" /></svg>
             </span>
@@ -839,8 +930,8 @@ function App() {
                 type="search"
                 value={searchText}
                 onChange={(event) => setSearchText(event.target.value)}
-                placeholder="Quartier ou type de logement..."
-                aria-label="Rechercher par quartier ou type de bien"
+                placeholder="Ville, pays ou type de logement..."
+                aria-label="Rechercher par ville, pays ou type de bien"
               />
             </span>
             <span className="search-divider" />
@@ -854,8 +945,25 @@ function App() {
                 {homeTypes.map((type) => <option key={type}>{type}</option>)}
               </select>
             </span>
-            <span className="search-button-icon" aria-hidden="true">⌕</span>
+          </div>
+          <label className="country-filter">
+            <span className="search-label">Pays à privilégier</span>
+            <select
+            aria-label="Choisir le pays à afficher en premier"
+            value={selectedCountryCode}
+            onChange={(event) => setCountryPreference(event.target.value)}
+            >
+            {AFRICAN_COUNTRIES.map((country) => (
+              <option key={country.code} value={country.code}>{country.nameFr}</option>
+            ))}
+            </select>
+            <small className="country-filter-hint">
+            Les autres pays restent visibles. {userId
+              ? 'Pays déduit de l’indicatif du compte, modifiable ici.'
+              : 'Côte d’Ivoire par défaut ; choix mémorisé.'}
+            </small>
           </label>
+            <span className="search-button-icon" aria-hidden="true">⌕</span>
           <button className="button button-primary search-button" onClick={() => navigateToSection('annonces')}>
             Voir les annonces <span aria-hidden="true">→</span>
           </button>
@@ -907,8 +1015,8 @@ function App() {
             <div className="photo-caption"><span className="caption-pin">⌖</span> Des logements près de toi</div>
             <div className="savings-card">
               <span className="savings-icon">↗</span>
-              <div><small>Économies possibles</small><strong>Jusqu’à 15 000 FCFA</strong></div>
-              <span className="savings-note">sur l’exemple<br />à 50 000 FCFA</span>
+              <div><small>Économies possibles</small><strong>Jusqu’à {formatMoney(convertXofToLocalCurrency(15000, selectedCountryCode), selectedCountryCode)}</strong></div>
+              <span className="savings-note">sur l’exemple<br />à {formatMoney(convertXofToLocalCurrency(50000, selectedCountryCode), selectedCountryCode)}</span>
             </div>
             <div className="visual-sparkle" aria-hidden="true">✳</div>
           </div>
@@ -954,7 +1062,8 @@ function App() {
           ) : filteredListings.length ? (
             <div className="listing-grid">
               {filteredListings.map((listing) => {
-                const fees = getFees(listing.rent)
+                const fees = getFees(listing.rent, listing.countryCode)
+                const country = getAfricanCountry(listing.countryCode)
                 return (
                   <article className="listing-card" key={listing.id}>
                     <button className="listing-image-button" onClick={() => navigateToListing(listing)} aria-label={`Voir ${listing.title}`}>
@@ -963,7 +1072,7 @@ function App() {
                       <span className="image-arrow" aria-hidden="true">↗</span>
                     </button>
                     <div className="listing-content">
-                      <div className="listing-location"><span aria-hidden="true">⌖</span> {listing.neighborhood}</div>
+                      <div className="listing-location"><span aria-hidden="true">⌖</span> {listing.neighborhood} · {country?.nameFr}</div>
                       <h3>{listing.title}</h3>
                       <div className="listing-meta">
                         <span>{listing.type}</span>
@@ -971,8 +1080,8 @@ function App() {
                         <i /> <span>Disponible bientôt</span>
                       </div>
                       <div className="listing-bottom">
-                        <div className="rent-price">{formatMoney(listing.rent)}<small> / mois</small></div>
-                        <div className="entry-price"><span>Commission à prévoir</span><strong>{formatMoney(fees.total)}</strong></div>
+                        <div className="rent-price">{formatMoney(listing.rent, listing.countryCode)}<small> / mois</small></div>
+                        <div className="entry-price"><span>Commission à prévoir</span><strong>{formatMoney(fees.total, listing.countryCode)}</strong></div>
                       </div>
                       <button className="card-link" onClick={() => navigateToListing(listing)}>Voir le logement <span>→</span></button>
                     </div>
@@ -988,7 +1097,7 @@ function App() {
               <button className="button button-outline" onClick={resetPage}>Réinitialiser la recherche</button>
             </div>
           )}
-          <p className="demo-note">Commission calculée automatiquement : 8 000 FCFA si le loyer est inférieur à 35 000 FCFA, sinon 1/4 du loyer.</p>
+          <p className="demo-note">Commission calculée automatiquement : {formatMoney(selectedCountryFeePolicy.fixedFee, selectedCountryCode)} si le loyer est inférieur à {formatMoney(selectedCountryFeePolicy.rentThreshold, selectedCountryCode)}, sinon 1/4 du loyer. Conversion au taux du {FEE_RATE_REFERENCE_DATE}, avec ajustement PPA si le niveau des prix dépasse de plus de 5 % celui du Congo.</p>
         </section>
 
         <section className="how-section" id="comment-ca-marche">
@@ -1167,7 +1276,7 @@ function App() {
                         <div className="space-listing-copy">
                           <span>{listing.neighborhood} · {listing.type}</span>
                           <h3>{listing.title}</h3>
-                          <p>{formatMoney(listing.rent)} / mois · Ta part estimée : {formatMoney(getFees(listing.rent).occupant)}</p>
+                          <p>{formatMoney(listing.rent, listing.countryCode)} / mois · Ta part estimée : {formatMoney(getFees(listing.rent, listing.countryCode).occupant, listing.countryCode)}</p>
                         </div>
                         <div className="space-listing-actions">
                           <strong className="interest-count">
@@ -1240,7 +1349,7 @@ function App() {
                         <div className="space-listing-copy">
                           <span>{listing.neighborhood} · {listing.type}</span>
                           <h3>{listing.title}</h3>
-                          <p>{formatMoney(listing.rent)} / mois</p>
+                          <p>{formatMoney(listing.rent, listing.countryCode)} / mois</p>
                         </div>
                         <span className="request-status">Demande envoyée ✓</span>
                       </article>
@@ -1351,7 +1460,7 @@ function App() {
                 <span className="listing-tag">{selectedListing.tag}</span>
               </div>
               <div className="detail-body">
-                <span className="section-kicker">{selectedListing.neighborhood}</span>
+                <span className="section-kicker">{selectedListing.neighborhood} · {getAfricanCountry(selectedListing.countryCode)?.nameFr}</span>
                 <h1 id="detail-title">{selectedListing.title}</h1>
                 <div className="listing-meta detail-meta">
                   <span>{selectedListing.type}</span>
@@ -1360,10 +1469,10 @@ function App() {
                 </div>
                 <p className="detail-description">{selectedListing.description}</p>
                 <div className="detail-costs">
-                  <div><span>Loyer mensuel</span><strong>{formatMoney(selectedListing.rent)}</strong></div>
-                  <div><span>Part de l’annonceur (3/4)</span><strong>{formatMoney(selectedFees?.occupant ?? 0)}</strong></div>
-                  <div><span>Part de Yindzo (1/4)</span><strong>{formatMoney(selectedFees?.platform ?? 0)}</strong></div>
-                  <div className="total-cost"><span>Commission totale à prévoir par le preneur</span><strong>{formatMoney(selectedFees?.total ?? 0)}</strong></div>
+                  <div><span>Loyer mensuel</span><strong>{formatMoney(selectedListing.rent, selectedListing.countryCode)}</strong></div>
+                  <div><span>Part de l’annonceur (3/4)</span><strong>{formatMoney(selectedFees?.occupant ?? 0, selectedListing.countryCode)}</strong></div>
+                  <div><span>Part de Yindzo (1/4)</span><strong>{formatMoney(selectedFees?.platform ?? 0, selectedListing.countryCode)}</strong></div>
+                  <div className="total-cost"><span>Commission totale à prévoir par le preneur</span><strong>{formatMoney(selectedFees?.total ?? 0, selectedListing.countryCode)}</strong></div>
                 </div>
                 {selectedListing.availabilityStatus === 'available' && (
                   <p className="availability-message availability-available" role="status">
@@ -1404,7 +1513,7 @@ function App() {
                     selectedListing.availabilityStatus !== 'unavailable' &&
                     interestSubmittingId !== selectedListing.id && <span>→</span>}
                 </button>
-                <p className="privacy-note">Pour ta sécurité, les coordonnées ne sont pas affichées. Sous 35 000 FCFA de loyer mensuel, la commission est fixe à 8 000 FCFA ; sinon, elle représente 1/4 du loyer.</p>
+                <p className="privacy-note">Pour ta sécurité, les coordonnées ne sont pas affichées. Sous {formatMoney(getCountryFeePolicy(selectedListing.countryCode).rentThreshold, selectedListing.countryCode)} de loyer mensuel, la commission est fixe à {formatMoney(getCountryFeePolicy(selectedListing.countryCode).fixedFee, selectedListing.countryCode)} ; sinon, elle représente 1/4 du loyer. Conversion au taux du {FEE_RATE_REFERENCE_DATE}, avec ajustement PPA si le niveau des prix dépasse de plus de 5 % celui du Congo.</p>
               </div>
             </div>
           </section>
@@ -1456,8 +1565,23 @@ function App() {
                   </select>
                 </label>
               </div>
+              <label className="form-label">Pays de l’annonce
+                <select
+                  name="countryCode"
+                  value={draftCountryCode}
+                  onChange={(event) => setDraftCountryCode(event.target.value)}
+                >
+                  {AFRICAN_COUNTRIES.map((country) => (
+                    <option key={country.code} value={country.code}>{country.nameFr}</option>
+                  ))}
+                </select>
+                <small className="field-hint">Le pays proposé reprend ta priorité de recherche ; tu peux le modifier selon le logement.</small>
+              </label>
               <div className="form-row">
-                <label className="form-label">Loyer mensuel (FCFA)<input name="rent" type="number" required min="1" value={draftRent || ''} onChange={(event) => setDraftRent(Number(event.target.value))} placeholder="50000" /></label>
+                <label className="form-label">Loyer mensuel ({getCountryCurrencyCode(draftCountryCode)})
+                  <input name="rent" type="number" required min="1" value={draftRent || ''} onChange={(event) => setDraftRent(Number(event.target.value))} placeholder={String(convertXofToLocalCurrency(50000, draftCountryCode))} />
+                  <small className="field-hint">Exemple indicatif équivalent à 50 000 XOF au taux du {FEE_RATE_REFERENCE_DATE}, ajusté selon le niveau des prix PPA du pays.</small>
+                </label>
                 <label className="form-label">Nombre de chambres
                   <input
                     name="bedrooms"
@@ -1527,10 +1651,10 @@ function App() {
                 </div>
               )}
               <div className="payout-preview">
-                <div><span>Commission payée par le preneur</span><strong>{formatMoney(draftFees?.total ?? 0)}</strong></div>
-                <div><span>Ta part (3/4)</span><strong>{formatMoney(draftFees?.occupant ?? 0)}</strong></div>
-                <div><span>Part de Yindzo (1/4)</span><strong>{formatMoney(draftFees?.platform ?? 0)}</strong></div>
-                <small>Commission fixe de 8 000 FCFA pour un loyer inférieur à 35 000 FCFA ; sinon, 1/4 du loyer. Les échanges se font dans Yindzo.</small>
+                <div><span>Commission payée par le preneur</span><strong>{formatMoney(draftFees?.total ?? 0, draftCountryCode)}</strong></div>
+                <div><span>Ta part (3/4)</span><strong>{formatMoney(draftFees?.occupant ?? 0, draftCountryCode)}</strong></div>
+                <div><span>Part de Yindzo (1/4)</span><strong>{formatMoney(draftFees?.platform ?? 0, draftCountryCode)}</strong></div>
+                <small>Commission fixe de {formatMoney(draftFeePolicy.fixedFee, draftCountryCode)} pour un loyer inférieur à {formatMoney(draftFeePolicy.rentThreshold, draftCountryCode)} ; sinon, 1/4 du loyer. Conversion au taux du {FEE_RATE_REFERENCE_DATE}, avec ajustement PPA si le niveau des prix dépasse de plus de 5 % celui du Congo.</small>
               </div>
               {formError && <p className="form-error" role="alert">{formError}</p>}
               <button className="button button-primary modal-submit" type="submit" disabled={isPublishing || authLoading}>
