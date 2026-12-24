@@ -22,6 +22,10 @@ Le dépôt associé est `https://github.com/darylyindzo-lab/Yindzo`. Le workflow
 
 Dans les paramètres du dépôt, choisir **Settings → Pages → Build and deployment → GitHub Actions**.
 
+## Informations légales
+
+Une page bilingue « Mentions légales et confidentialité » est accessible depuis le pied de page et **Mon espace → Paramètres**. Son contenu est provisoire : avant un lancement commercial, compléter le pays et l’adresse de l’éditeur, son statut et son immatriculation, les coordonnées de l’hébergeur, la région Supabase, les durées de conservation et les conditions applicables dans chaque pays ciblé.
+
 ## Connexion Supabase (comptes et annonces)
 
 1. Copier `.env.example` vers `.env.local` et y renseigner l’URL du projet ainsi que sa clé publique `anon`/`publishable`. Ne jamais mettre une clé `service_role` dans l’application.

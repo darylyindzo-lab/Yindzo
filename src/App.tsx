@@ -15,12 +15,13 @@ import {
   type InterestRequest,
   type InterestStatus,
 } from './lib/supabase'
+import LegalPage from './LegalPage'
 import './App.css'
 
 const logoSrc = `${import.meta.env.BASE_URL}yindzo-logo.png`
 
 type PropertyType = 'Maison' | 'Appartement' | 'Local'
-type AppPage = 'home' | 'profile' | 'listing' | 'publish'
+type AppPage = 'home' | 'profile' | 'listing' | 'publish' | 'legal'
 type SpaceTab = 'listings' | 'sent-requests' | 'received-requests' | 'settings'
 
 type Listing = {
@@ -121,6 +122,7 @@ function getInitialPage(): AppPage {
   const hash = window.location.hash
   if (hash === '#mon-espace') return 'profile'
   if (hash === '#deposer') return 'publish'
+  if (hash === '#mentions-legales') return 'legal'
   return getListingIdFromHash(hash) ? 'listing' : 'home'
 }
 
@@ -361,6 +363,8 @@ function App() {
         setCurrentPage('profile')
       } else if (hash === '#deposer') {
         setCurrentPage('publish')
+      } else if (hash === '#mentions-legales') {
+        setCurrentPage('legal')
       } else {
         const listingId = getListingIdFromHash(hash)
         setCurrentPage(listingId ? 'listing' : 'home')
@@ -742,6 +746,14 @@ function App() {
     setCurrentPage('profile')
     if (window.location.hash !== '#mon-espace') {
       window.history.pushState(null, '', '#mon-espace')
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function navigateToLegal() {
+    setCurrentPage('legal')
+    if (window.location.hash !== '#mentions-legales') {
+      window.history.pushState(null, '', '#mentions-legales')
     }
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -1136,6 +1148,15 @@ function App() {
                     />
                   </label>
                   <p className="settings-note">Ces préférences sont conservées pendant cette session de démonstration.</p>
+                  <section className="legal-settings-card">
+                    <div>
+                      <h3>Informations légales et confidentialité</h3>
+                      <p>Consulte les informations sur l’éditeur, les données et leur traitement.</p>
+                    </div>
+                    <button className="button button-outline" type="button" onClick={navigateToLegal}>
+                      Consulter <span aria-hidden="true">→</span>
+                    </button>
+                  </section>
                 </div>
               ) : spaceTab === 'listings' ? (
                 myListings.length ? (
@@ -1290,6 +1311,8 @@ function App() {
               )}
             </section>
           </section>
+        ) : currentPage === 'legal' ? (
+          <LegalPage onBack={resetPage} />
         ) : currentPage === 'listing' && selectedListing ? (
           <section className="listing-detail-page">
             <button className="back-link" onClick={() => navigateToSection('annonces')}>
@@ -1521,7 +1544,10 @@ function App() {
       <footer className="footer">
         <a className="brand footer-brand" href="#accueil" onClick={resetPage}><span className="brand-mark" aria-hidden="true"><img src={logoSrc} alt="" /></span><span>Yindzo</span></a>
         <p>Un nouveau départ, en toute simplicité.</p>
-        <span>© 2026 Yindzo · Prototype de démonstration</span>
+        <span>© 2026 Yindzo</span>
+        <a className="footer-legal-link" href="#mentions-legales" onClick={(event) => { event.preventDefault(); navigateToLegal() }}>
+          Mentions légales · Privacy
+        </a>
       </footer>
 
       {modal === 'account' && (
