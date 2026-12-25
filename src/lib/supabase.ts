@@ -42,6 +42,26 @@ export type InterestRequest = {
   respondedAt: string | null
 }
 
+export type PushSubscriptionDetails = {
+  endpoint: string
+  keys: {
+    p256dh: string
+    auth: string
+  }
+}
+
+export type PushNotificationAction =
+  | {
+      action: 'subscribe'
+      subscription: PushSubscriptionDetails
+      preferences: {
+        listingInterests: boolean
+        requestUpdates: boolean
+      }
+    }
+  | { action: 'unsubscribe'; endpoint: string }
+  | { action: 'request_created' | 'availability_confirmed'; requestId: string }
+
 type ListingRow = {
   id: string
   title: string
@@ -356,6 +376,30 @@ export async function respondToInterestRequest(requestId: string, available: boo
 
   if (error) {
     throw new Error(`Impossible d’enregistrer la réponse : ${error.message}`)
+  }
+}
+
+export async function sendPushNotificationAction(action: PushNotificationAction) {
+  if (!supabase) {
+    throw new Error(supabaseConfigurationError || 'La connexion Supabase n’est pas configurée.')
+  }
+
+  const { data, error } = await supabase.functions.invoke('push-notifications', {
+    body: action,
+  })
+  if (error) {
+    throw new Error(`Impossible de gérer les notifications push : ${error.message}`)
+  }
+  if (
+    typeof data !== 'object' ||
+    data === null ||
+    data.success !== true
+  ) {
+    const message =
+      typeof data === 'object' && data !== null && typeof data.error === 'string'
+        ? data.error
+        : 'Le serveur a renvoyé une réponse inattendue.'
+    throw new Error(`Impossible de gérer les notifications push : ${message}`)
   }
 }
 

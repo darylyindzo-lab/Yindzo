@@ -9,11 +9,13 @@ import {
   isSupabaseConfigured,
   publishListing,
   respondToInterestRequest,
+  sendPushNotificationAction,
   supabase,
   supabaseConfigurationError,
   subscribeToListingActivity,
   type InterestRequest,
   type InterestStatus,
+  type PushSubscriptionDetails,
 } from './lib/supabase'
 import {
   AFRICAN_COUNTRIES,
@@ -37,6 +39,12 @@ const notificationSoundStorageKeys = {
   sound: 'yindzo-availability-sound',
   volume: 'yindzo-availability-sound-volume',
 }
+const pushPreferenceStorageKeys = {
+  enabled: 'yindzo-push-notifications-enabled',
+  listingInterests: 'yindzo-push-listing-interests',
+  requestUpdates: 'yindzo-push-request-updates',
+}
+const vapidPublicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY?.trim() ?? ''
 const availabilitySounds: { value: AvailabilitySound; label: string }[] = [
   { value: 'chime', label: 'Carillon' },
   { value: 'bell', label: 'Clochette' },
@@ -55,6 +63,10 @@ type AvailabilitySoundSettings = {
   enabled: boolean
   sound: AvailabilitySound
   volume: number
+}
+type PushNotificationPreferences = {
+  listingInterests: boolean
+  requestUpdates: boolean
 }
 
 type Listing = {
@@ -207,6 +219,54 @@ function getInitialAvailabilitySoundSettings(): AvailabilitySoundSettings {
   }
 }
 
+function getInitialPushNotificationPreferences(): PushNotificationPreferences {
+  return {
+    listingInterests:
+      window.localStorage.getItem(pushPreferenceStorageKeys.listingInterests) !== 'false',
+    requestUpdates:
+      window.localStorage.getItem(pushPreferenceStorageKeys.requestUpdates) !== 'false',
+  }
+}
+
+function isWebPushSupported() {
+  return (
+    'serviceWorker' in navigator &&
+    'PushManager' in window &&
+    'Notification' in window
+  )
+}
+
+function decodeVapidPublicKey(key: string) {
+  const base64 = key.replace(/-/g, '+').replace(/_/g, '/')
+  const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')
+  const decoded = window.atob(padded)
+  const bytes = new Uint8Array(decoded.length)
+  for (let index = 0; index < decoded.length; index += 1) {
+    bytes[index] = decoded.charCodeAt(index)
+  }
+  return bytes.buffer
+}
+
+function getPushSubscriptionDetails(
+  subscription: PushSubscription,
+): PushSubscriptionDetails {
+  const serialized = subscription.toJSON()
+  if (!serialized.endpoint || !serialized.keys?.p256dh || !serialized.keys.auth) {
+    throw new Error('Le navigateur a fourni une souscription push incomplète.')
+  }
+  return {
+    endpoint: serialized.endpoint,
+    keys: {
+      p256dh: serialized.keys.p256dh,
+      auth: serialized.keys.auth,
+    },
+  }
+}
+
+function getPushServiceWorkerScope() {
+  return new URL(import.meta.env.BASE_URL, window.location.origin).href
+}
+
 function App() {
   const [currentPage, setCurrentPage] = useState<AppPage>(getInitialPage)
   const [listings, setListings] = useState(hasSupabaseSettings ? [] : initialListings)
@@ -249,6 +309,16 @@ function App() {
   const requestStatusesRef = useRef(new Map<string, InterestStatus>())
   const [notificationSoundError, setNotificationSoundError] = useState('')
   const [notificationSoundFeedback, setNotificationSoundFeedback] = useState('')
+  const [pushNotificationsEnabled, setPushNotificationsEnabled] = useState(
+    () => window.localStorage.getItem(pushPreferenceStorageKeys.enabled) === 'true',
+  )
+  const [pushNotificationPreferences, setPushNotificationPreferences] = useState(
+    getInitialPushNotificationPreferences,
+  )
+  const pushNotificationPreferencesRef = useRef(pushNotificationPreferences)
+  const [pushNotificationLoading, setPushNotificationLoading] = useState(false)
+  const [pushNotificationError, setPushNotificationError] = useState('')
+  const [pushNotificationFeedback, setPushNotificationFeedback] = useState('')
   const [formError, setFormError] = useState('')
   const [listingActionError, setListingActionError] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
@@ -291,6 +361,149 @@ function App() {
     }
   }
 
+  async function enablePushNotifications() {
+    setPushNotificationLoading(true)
+    setPushNotificationError('')
+    setPushNotificationFeedback('')
+    try {
+      if (!userId) {
+        openModal('account')
+        throw new Error('Connecte-toi pour recevoir les notifications sur cet appareil.')
+      }
+      if (!vapidPublicKey) {
+        throw new Error('Le service push doit encore être configuré par l’administrateur.')
+      }
+      if (!isWebPushSupported()) {
+        throw new Error('Ce navigateur ne prend pas en charge les notifications push.')
+      }
+      if (Notification.permission === 'denied') {
+        throw new Error('Les notifications sont bloquées dans les paramètres de ton navigateur.')
+      }
+
+      const permission = await Notification.requestPermission()
+      if (permission !== 'granted') {
+        throw new Error('Autorise les notifications pour les recevoir sur cet appareil.')
+      }
+
+      const registration = await navigator.serviceWorker.register(
+        `${import.meta.env.BASE_URL}service-worker.js`,
+        { scope: import.meta.env.BASE_URL },
+      )
+      await navigator.serviceWorker.ready
+      let subscription = await registration.pushManager.getSubscription()
+      if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: decodeVapidPublicKey(vapidPublicKey),
+        })
+      }
+
+      await sendPushNotificationAction({
+        action: 'subscribe',
+        subscription: getPushSubscriptionDetails(subscription),
+        preferences: pushNotificationPreferencesRef.current,
+      })
+      setPushNotificationsEnabled(true)
+      setPushNotificationFeedback('Les notifications push sont activées sur cet appareil.')
+    } catch (error) {
+      setPushNotificationError(
+        error instanceof Error
+          ? error.message
+          : 'Impossible d’activer les notifications sur cet appareil.',
+      )
+    } finally {
+      setPushNotificationLoading(false)
+    }
+  }
+
+  async function removePushSubscription() {
+    const registration = 'serviceWorker' in navigator
+      ? await navigator.serviceWorker.getRegistration(getPushServiceWorkerScope())
+      : undefined
+    const subscription = await registration?.pushManager.getSubscription()
+    const endpoint = subscription?.endpoint
+    let removalError: unknown = null
+
+    if (endpoint && userId) {
+      try {
+        await sendPushNotificationAction({ action: 'unsubscribe', endpoint })
+      } catch (error) {
+        removalError = error
+      }
+    }
+    if (subscription) {
+      try {
+        const removed = await subscription.unsubscribe()
+        if (!removed && !removalError) {
+          removalError = new Error('Le navigateur n’a pas pu supprimer la souscription push.')
+        }
+      } catch (error) {
+        if (!removalError) removalError = error
+      }
+    }
+
+    setPushNotificationsEnabled(false)
+    if (removalError) throw removalError
+  }
+
+  async function disablePushNotifications() {
+    setPushNotificationLoading(true)
+    setPushNotificationError('')
+    setPushNotificationFeedback('')
+    try {
+      await removePushSubscription()
+      setPushNotificationFeedback('Les notifications push sont désactivées sur cet appareil.')
+    } catch (error) {
+      setPushNotificationError(
+        error instanceof Error
+          ? error.message
+          : 'Impossible de désactiver les notifications sur cet appareil.',
+      )
+    } finally {
+      setPushNotificationLoading(false)
+    }
+  }
+
+  async function updatePushNotificationPreference(
+    key: keyof PushNotificationPreferences,
+    value: boolean,
+  ) {
+    const previousPreferences = pushNotificationPreferencesRef.current
+    const nextPreferences = { ...previousPreferences, [key]: value }
+    pushNotificationPreferencesRef.current = nextPreferences
+    setPushNotificationPreferences(nextPreferences)
+    setPushNotificationError('')
+    setPushNotificationFeedback('')
+
+    if (!pushNotificationsEnabled) return
+
+    setPushNotificationLoading(true)
+    try {
+      const registration = await navigator.serviceWorker.getRegistration(
+        getPushServiceWorkerScope(),
+      )
+      const subscription = await registration?.pushManager.getSubscription()
+      if (!subscription) {
+        throw new Error('Aucune souscription push active n’a été trouvée sur cet appareil.')
+      }
+      await sendPushNotificationAction({
+        action: 'subscribe',
+        subscription: getPushSubscriptionDetails(subscription),
+        preferences: nextPreferences,
+      })
+    } catch (error) {
+      pushNotificationPreferencesRef.current = previousPreferences
+      setPushNotificationPreferences(previousPreferences)
+      setPushNotificationError(
+        error instanceof Error
+          ? error.message
+          : 'Impossible d’enregistrer les préférences de notification.',
+      )
+    } finally {
+      setPushNotificationLoading(false)
+    }
+  }
+
   useEffect(() => {
     window.localStorage.setItem(
       notificationSoundStorageKeys.enabled,
@@ -302,6 +515,73 @@ function App() {
       String(availabilitySoundSettings.volume),
     )
   }, [availabilitySoundSettings])
+
+  useEffect(() => {
+    window.localStorage.setItem(
+      pushPreferenceStorageKeys.enabled,
+      String(pushNotificationsEnabled),
+    )
+    window.localStorage.setItem(
+      pushPreferenceStorageKeys.listingInterests,
+      String(pushNotificationPreferences.listingInterests),
+    )
+    window.localStorage.setItem(
+      pushPreferenceStorageKeys.requestUpdates,
+      String(pushNotificationPreferences.requestUpdates),
+    )
+  }, [pushNotificationsEnabled, pushNotificationPreferences])
+
+  useEffect(() => {
+    if (!userId || !isWebPushSupported()) return
+
+    let active = true
+    async function restorePushSubscription() {
+      const registration = await navigator.serviceWorker.getRegistration(
+        getPushServiceWorkerScope(),
+      )
+      const subscription = await registration?.pushManager.getSubscription()
+      if (!subscription) {
+        if (active) setPushNotificationsEnabled(false)
+        return
+      }
+
+      if (active) setPushNotificationsEnabled(true)
+      if (!vapidPublicKey) {
+        if (active) {
+          setPushNotificationError(
+            'Les notifications push ne sont pas configurées sur cette version de l’application.',
+          )
+        }
+        return
+      }
+
+      await sendPushNotificationAction({
+        action: 'subscribe',
+        subscription: getPushSubscriptionDetails(subscription),
+        preferences: pushNotificationPreferencesRef.current,
+      })
+      if (active) {
+        setPushNotificationsEnabled(true)
+        setPushNotificationError('')
+      }
+    }
+
+    void restorePushSubscription().catch((error: unknown) => {
+      if (active) {
+        setPushNotificationError(
+          error instanceof Error
+            ? error.message
+            : 'Impossible de restaurer les notifications push sur cet appareil.',
+        )
+      }
+    }).finally(() => {
+      if (active) setPushNotificationLoading(false)
+    })
+
+    return () => {
+      active = false
+    }
+  }, [userId])
 
   useEffect(() => {
     if (hasCountryPreference) {
@@ -857,6 +1137,17 @@ function App() {
 
   async function handleSignOut() {
     if (!supabase) return
+    if (pushNotificationsEnabled) {
+      try {
+        await removePushSubscription()
+      } catch (error) {
+        setPushNotificationError(
+          error instanceof Error
+            ? error.message
+            : 'La souscription push n’a pas pu être supprimée de cet appareil.',
+        )
+      }
+    }
     const { error } = await supabase.auth.signOut()
     if (error) {
       setAuthError(`Impossible de se déconnecter : ${error.message}`)
@@ -887,6 +1178,18 @@ function App() {
       try {
         const request = await createInterestRequest(listing.id)
         setInterestRequests((current) => [request, ...current])
+        if (vapidPublicKey) {
+          void sendPushNotificationAction({
+            action: 'request_created',
+            requestId: request.id,
+          }).catch((error: unknown) => {
+            setPushNotificationError(
+              `La demande a été envoyée, mais l’annonceur n’a pas pu être averti sur son téléphone : ${
+                error instanceof Error ? error.message : 'erreur push inconnue.'
+              }`,
+            )
+          })
+        }
         setSuccessMessage(
           `Ta demande a été envoyée à ${listing.ownerName} pour « ${listing.title} ».`,
         )
@@ -932,6 +1235,18 @@ function App() {
             : listing,
         ),
       )
+      if (available && vapidPublicKey) {
+        void sendPushNotificationAction({
+          action: 'availability_confirmed',
+          requestId: request.id,
+        }).catch((error: unknown) => {
+          setPushNotificationError(
+            `La disponibilité a été confirmée, mais la personne intéressée n’a pas pu être avertie sur son téléphone : ${
+              error instanceof Error ? error.message : 'erreur push inconnue.'
+            }`,
+          )
+        })
+      }
       setSuccessMessage(
         available
           ? 'Tu as confirmé que le logement est toujours disponible.'
@@ -1108,6 +1423,12 @@ function App() {
           <div className="form-error" role="alert">
             {notificationSoundError}
             <button aria-label="Fermer le message audio" onClick={() => setNotificationSoundError('')}>×</button>
+          </div>
+        )}
+        {pushNotificationError && (
+          <div className="form-error" role="alert">
+            {pushNotificationError}
+            <button aria-label="Fermer le message push" onClick={() => setPushNotificationError('')}>×</button>
           </div>
         )}
         {successMessage && (
@@ -1389,6 +1710,77 @@ function App() {
                       onChange={(event) => updateNotificationPreference('requestUpdates', event.target.checked)}
                     />
                   </label>
+                  <section className="availability-sound-settings phone-push-settings" aria-labelledby="push-notification-heading">
+                    <div className="settings-intro">
+                      <h3 id="push-notification-heading">Notifications sur le téléphone</h3>
+                      <p>Reçois une alerte système pour les nouvelles demandes sur tes annonces et les confirmations de disponibilité, même lorsque Yindzo est fermé.</p>
+                    </div>
+                    {!userId ? (
+                      <div className="push-sign-in">
+                        <p>Connecte-toi pour activer les notifications sur cet appareil.</p>
+                        <button className="button button-outline" type="button" onClick={() => openModal('account')}>
+                          Se connecter
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <label className="setting-row">
+                          <span><strong>Activer sur cet appareil</strong><small>Le navigateur demandera l’autorisation d’afficher des notifications.</small></span>
+                          <input
+                            type="checkbox"
+                            role="switch"
+                            checked={pushNotificationsEnabled}
+                            disabled={
+                              pushNotificationLoading ||
+                              (!pushNotificationsEnabled &&
+                                (!vapidPublicKey || !isWebPushSupported()))
+                            }
+                            onChange={(event) =>
+                              void (event.target.checked
+                                ? enablePushNotifications()
+                                : disablePushNotifications())
+                            }
+                          />
+                        </label>
+                        <label className="setting-row">
+                          <span><strong>Demandes sur mes annonces</strong><small>M’avertir lorsqu’une personne s’intéresse à un logement que j’ai publié.</small></span>
+                          <input
+                            type="checkbox"
+                            role="switch"
+                            checked={pushNotificationPreferences.listingInterests}
+                            disabled={!pushNotificationsEnabled || pushNotificationLoading}
+                            onChange={(event) =>
+                              void updatePushNotificationPreference('listingInterests', event.target.checked)
+                            }
+                          />
+                        </label>
+                        <label className="setting-row">
+                          <span><strong>Disponibilité de mes demandes</strong><small>M’avertir lorsqu’un annonceur confirme qu’un logement qui m’intéresse est disponible.</small></span>
+                          <input
+                            type="checkbox"
+                            role="switch"
+                            checked={pushNotificationPreferences.requestUpdates}
+                            disabled={!pushNotificationsEnabled || pushNotificationLoading}
+                            onChange={(event) =>
+                              void updatePushNotificationPreference('requestUpdates', event.target.checked)
+                            }
+                          />
+                        </label>
+                        {pushNotificationFeedback && (
+                          <p className="sound-feedback push-feedback" role="status">
+                            {pushNotificationFeedback}
+                          </p>
+                        )}
+                      </>
+                    )}
+                    {!vapidPublicKey && (
+                      <p className="settings-note">Le service push doit encore être configuré par l’administrateur.</p>
+                    )}
+                    {userId && !isWebPushSupported() && (
+                      <p className="settings-note">Ce navigateur ne prend pas en charge les notifications push.</p>
+                    )}
+                    <p className="settings-note">Sur iPhone/iPad, ajoute Yindzo à l’écran d’accueil puis autorise les notifications. Lorsque l’application est fermée, le téléphone utilise son son système ; la sonnerie choisie dans Yindzo ne joue que lorsque l’application est ouverte.</p>
+                  </section>
                   <section className="availability-sound-settings" aria-labelledby="availability-sound-heading">
                     <div className="settings-intro">
                       <h3 id="availability-sound-heading">Son des annonces disponibles</h3>

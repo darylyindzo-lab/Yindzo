@@ -21,6 +21,7 @@ jobs:
     env:
       VITE_SUPABASE_URL: https://yurfnlfykaccnshfaewe.supabase.co
       VITE_SUPABASE_ANON_KEY: sb_publishable_kK4fnAD7_oJX3klI20trvw_OsSe_FFV
+      VITE_VAPID_PUBLIC_KEY: ${{ vars.VITE_VAPID_PUBLIC_KEY }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4

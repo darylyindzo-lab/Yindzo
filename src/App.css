@@ -1266,6 +1266,29 @@
   padding-bottom: 4px;
 }
 
+.push-sign-in {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 11px;
+  border-top: 1px solid #edf0ed;
+}
+
+.push-sign-in p {
+  margin: 0;
+  color: #718079;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.push-sign-in .button {
+  min-height: 36px;
+  flex: 0 0 auto;
+  padding: 0 12px;
+  font-size: 11px;
+}
+
 .sound-controls {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1325,6 +1348,10 @@
   margin: 0;
   color: #287a55;
   font-size: 11px;
+}
+
+.push-feedback {
+  margin: 12px 11px 0;
 }
 
 .legal-settings-card {
@@ -2224,6 +2251,11 @@
 @media (max-width: 680px) {
   .sound-controls {
     grid-template-columns: 1fr;
+  }
+
+  .push-sign-in {
+    align-items: flex-start;
+    flex-direction: column;
   }
 
   .home-page {
