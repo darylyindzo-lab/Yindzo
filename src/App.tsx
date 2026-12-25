@@ -26,15 +26,36 @@ import {
   FEE_RATE_REFERENCE_DATE,
   normalizeSearchText,
 } from './lib/countries'
+import { playAvailabilitySound, type AvailabilitySound } from './lib/notification-sound'
 import LegalPage from './LegalPage'
 import './App.css'
 
 const logoSrc = `${import.meta.env.BASE_URL}yindzo-logo.png`
 const preferredCountryStorageKey = 'yindzo-preferred-country'
+const notificationSoundStorageKeys = {
+  enabled: 'yindzo-availability-sound-enabled',
+  sound: 'yindzo-availability-sound',
+  volume: 'yindzo-availability-sound-volume',
+}
+const availabilitySounds: { value: AvailabilitySound; label: string }[] = [
+  { value: 'chime', label: 'Carillon' },
+  { value: 'bell', label: 'Clochette' },
+  { value: 'alert', label: 'Alerte' },
+]
 
 type PropertyType = 'Maison' | 'Appartement' | 'Local'
 type AppPage = 'home' | 'profile' | 'listing' | 'publish' | 'legal'
 type SpaceTab = 'listings' | 'sent-requests' | 'received-requests' | 'settings'
+type NotificationPreferences = {
+  enabled: boolean
+  listingInterests: boolean
+  requestUpdates: boolean
+}
+type AvailabilitySoundSettings = {
+  enabled: boolean
+  sound: AvailabilitySound
+  volume: number
+}
 
 type Listing = {
   id: string
@@ -169,6 +190,23 @@ function getInitialCountryCode() {
   return getAfricanCountry(storedCountryCode)?.code ?? DEFAULT_COUNTRY_CODE
 }
 
+function isAvailabilitySound(value: string | null): value is AvailabilitySound {
+  return availabilitySounds.some((sound) => sound.value === value)
+}
+
+function getInitialAvailabilitySoundSettings(): AvailabilitySoundSettings {
+  const storedSound = window.localStorage.getItem(notificationSoundStorageKeys.sound)
+  const storedVolume = Number(window.localStorage.getItem(notificationSoundStorageKeys.volume))
+
+  return {
+    enabled: window.localStorage.getItem(notificationSoundStorageKeys.enabled) !== 'false',
+    sound: isAvailabilitySound(storedSound) ? storedSound : 'chime',
+    volume: Number.isFinite(storedVolume) && storedVolume >= 20 && storedVolume <= 100
+      ? storedVolume
+      : 80,
+  }
+}
+
 function App() {
   const [currentPage, setCurrentPage] = useState<AppPage>(getInitialPage)
   const [listings, setListings] = useState(hasSupabaseSettings ? [] : initialListings)
@@ -198,11 +236,19 @@ function App() {
   const [interestSubmittingId, setInterestSubmittingId] = useState<string | null>(null)
   const [interestResponseId, setInterestResponseId] = useState<string | null>(null)
   const [spaceTab, setSpaceTab] = useState<SpaceTab>('listings')
-  const [notificationPreferences, setNotificationPreferences] = useState({
+  const [notificationPreferences, setNotificationPreferences] = useState<NotificationPreferences>({
     enabled: true,
     listingInterests: true,
     requestUpdates: true,
   })
+  const notificationPreferencesRef = useRef(notificationPreferences)
+  const [availabilitySoundSettings, setAvailabilitySoundSettings] = useState(
+    getInitialAvailabilitySoundSettings,
+  )
+  const availabilitySoundSettingsRef = useRef(availabilitySoundSettings)
+  const requestStatusesRef = useRef(new Map<string, InterestStatus>())
+  const [notificationSoundError, setNotificationSoundError] = useState('')
+  const [notificationSoundFeedback, setNotificationSoundFeedback] = useState('')
   const [formError, setFormError] = useState('')
   const [listingActionError, setListingActionError] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
@@ -214,6 +260,48 @@ function App() {
   const [draftCountryCode, setDraftCountryCode] = useState(selectedCountryCode)
   const [draftType, setDraftType] = useState<PropertyType>('Appartement')
   const [draftBedrooms, setDraftBedrooms] = useState(2)
+
+  function updateNotificationPreference(key: keyof NotificationPreferences, value: boolean) {
+    const nextPreferences = { ...notificationPreferencesRef.current, [key]: value }
+    notificationPreferencesRef.current = nextPreferences
+    setNotificationPreferences(nextPreferences)
+  }
+
+  function updateAvailabilitySoundSettings(updates: Partial<AvailabilitySoundSettings>) {
+    const nextSettings = { ...availabilitySoundSettingsRef.current, ...updates }
+    availabilitySoundSettingsRef.current = nextSettings
+    setAvailabilitySoundSettings(nextSettings)
+    setNotificationSoundFeedback('')
+    setNotificationSoundError('')
+  }
+
+  async function testAvailabilitySound() {
+    const settings = availabilitySoundSettingsRef.current
+    try {
+      await playAvailabilitySound(settings.sound, settings.volume)
+      setNotificationSoundFeedback('Aperçu joué : le navigateur a autorisé l’audio.')
+      setNotificationSoundError('')
+    } catch (error) {
+      setNotificationSoundFeedback('')
+      setNotificationSoundError(
+        `Impossible de jouer le son. Essaie à nouveau avec le bouton « Tester le son » : ${
+          error instanceof Error ? error.message : 'erreur audio inconnue.'
+        }`,
+      )
+    }
+  }
+
+  useEffect(() => {
+    window.localStorage.setItem(
+      notificationSoundStorageKeys.enabled,
+      String(availabilitySoundSettings.enabled),
+    )
+    window.localStorage.setItem(notificationSoundStorageKeys.sound, availabilitySoundSettings.sound)
+    window.localStorage.setItem(
+      notificationSoundStorageKeys.volume,
+      String(availabilitySoundSettings.volume),
+    )
+  }, [availabilitySoundSettings])
 
   useEffect(() => {
     if (hasCountryPreference) {
@@ -388,6 +476,7 @@ function App() {
 
     let active = true
     const currentUserId = userId
+    requestStatusesRef.current.clear()
     async function refreshRequests() {
       try {
         const [requests, publishedListings] = await Promise.all([
@@ -395,8 +484,46 @@ function App() {
           fetchPublishedListings(),
         ])
         if (active) {
+          const newlyAvailableRequests = requests.filter(
+            (request) =>
+              request.requesterId === currentUserId &&
+              request.status === 'available' &&
+              requestStatusesRef.current.get(request.id) === 'pending',
+          )
+          requestStatusesRef.current = new Map(
+            requests.map((request) => [request.id, request.status]),
+          )
           setInterestRequests(requests)
           setListings(publishedListings)
+
+          const preferences = notificationPreferencesRef.current
+          if (
+            newlyAvailableRequests.length > 0 &&
+            preferences.enabled &&
+            preferences.requestUpdates
+          ) {
+            const settings = availabilitySoundSettingsRef.current
+            const firstRequest = newlyAvailableRequests[0]
+            const listing = publishedListings.find(
+              (publishedListing) => publishedListing.id === firstRequest.listingId,
+            )
+            setSuccessMessage(
+              newlyAvailableRequests.length === 1
+                ? `Bonne nouvelle : « ${listing?.title ?? 'un logement que tu suivais'} » est confirmé disponible.`
+                : `${newlyAvailableRequests.length} logements que tu suivais viennent d’être confirmés disponibles.`,
+            )
+            if (settings.enabled) {
+              void playAvailabilitySound(settings.sound, settings.volume).catch((error: unknown) => {
+                if (active) {
+                  setNotificationSoundError(
+                    `Le son de notification n’a pas pu être joué. Utilise « Tester le son » dans les paramètres pour autoriser l’audio : ${
+                      error instanceof Error ? error.message : 'erreur audio inconnue.'
+                    }`,
+                  )
+                }
+              })
+            }
+          }
         }
       } catch (error) {
         if (active) {
@@ -977,6 +1104,12 @@ function App() {
             <button aria-label="Fermer le message" onClick={() => setAuthError('')}>×</button>
           </div>
         )}
+        {notificationSoundError && (
+          <div className="form-error" role="alert">
+            {notificationSoundError}
+            <button aria-label="Fermer le message audio" onClick={() => setNotificationSoundError('')}>×</button>
+          </div>
+        )}
         {successMessage && (
           <div className="success-banner" role="status">
             <span>✓</span> {successMessage}
@@ -1233,7 +1366,7 @@ function App() {
                       type="checkbox"
                       role="switch"
                       checked={notificationPreferences.enabled}
-                      onChange={(event) => setNotificationPreferences((current) => ({ ...current, enabled: event.target.checked }))}
+                      onChange={(event) => updateNotificationPreference('enabled', event.target.checked)}
                     />
                   </label>
                   <label className="setting-row">
@@ -1243,7 +1376,7 @@ function App() {
                       role="switch"
                       checked={notificationPreferences.listingInterests}
                       disabled={!notificationPreferences.enabled}
-                      onChange={(event) => setNotificationPreferences((current) => ({ ...current, listingInterests: event.target.checked }))}
+                      onChange={(event) => updateNotificationPreference('listingInterests', event.target.checked)}
                     />
                   </label>
                   <label className="setting-row">
@@ -1253,10 +1386,70 @@ function App() {
                       role="switch"
                       checked={notificationPreferences.requestUpdates}
                       disabled={!notificationPreferences.enabled}
-                      onChange={(event) => setNotificationPreferences((current) => ({ ...current, requestUpdates: event.target.checked }))}
+                      onChange={(event) => updateNotificationPreference('requestUpdates', event.target.checked)}
                     />
                   </label>
-                  <p className="settings-note">Ces préférences sont conservées pendant cette session de démonstration.</p>
+                  <section className="availability-sound-settings" aria-labelledby="availability-sound-heading">
+                    <div className="settings-intro">
+                      <h3 id="availability-sound-heading">Son des annonces disponibles</h3>
+                      <p>Choisis le son joué quand un annonceur confirme la disponibilité d’un logement qui t’intéresse.</p>
+                    </div>
+                    <label className="setting-row">
+                      <span><strong>Activer le son</strong><small>Une alerte sonore sera jouée pour chaque confirmation de disponibilité.</small></span>
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        checked={availabilitySoundSettings.enabled}
+                        disabled={!notificationPreferences.enabled || !notificationPreferences.requestUpdates}
+                        onChange={(event) => updateAvailabilitySoundSettings({ enabled: event.target.checked })}
+                      />
+                    </label>
+                    <div className="sound-controls">
+                      <label className="sound-control">
+                        <span>Sonnerie</span>
+                        <select
+                          value={availabilitySoundSettings.sound}
+                          disabled={!availabilitySoundSettings.enabled}
+                          onChange={(event) => {
+                            if (isAvailabilitySound(event.target.value)) {
+                              updateAvailabilitySoundSettings({ sound: event.target.value })
+                            }
+                          }}
+                        >
+                          {availabilitySounds.map((sound) => (
+                            <option key={sound.value} value={sound.value}>{sound.label}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="sound-control sound-volume-control">
+                        <span>Volume <strong>{availabilitySoundSettings.volume}%</strong></span>
+                        <input
+                          type="range"
+                          min="20"
+                          max="100"
+                          step="5"
+                          value={availabilitySoundSettings.volume}
+                          disabled={!availabilitySoundSettings.enabled}
+                          onChange={(event) =>
+                            updateAvailabilitySoundSettings({ volume: Number(event.target.value) })
+                          }
+                        />
+                      </label>
+                      <button
+                        className="button button-outline sound-test-button"
+                        type="button"
+                        disabled={!availabilitySoundSettings.enabled}
+                        onClick={() => void testAvailabilitySound()}
+                      >
+                        Tester le son
+                      </button>
+                      {notificationSoundFeedback && (
+                        <p className="sound-feedback" role="status">{notificationSoundFeedback}</p>
+                      )}
+                    </div>
+                    <p className="settings-note">Le son est diffusé lorsque l’application est ouverte. Clique une fois sur « Tester le son » pour autoriser l’audio dans ton navigateur. Tes choix sont enregistrés sur cet appareil.</p>
+                  </section>
+                  <p className="settings-note">Les autres préférences de notification sont conservées pendant cette session de démonstration.</p>
                   <section className="legal-settings-card">
                     <div>
                       <h3>Informations légales et confidentialité</h3>

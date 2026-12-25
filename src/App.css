@@ -1256,6 +1256,77 @@
   font-size: 10px;
 }
 
+.availability-sound-settings {
+  margin-top: 14px;
+  padding: 14px 0 0;
+  border-top: 1px solid #edf0ed;
+}
+
+.availability-sound-settings .settings-intro {
+  padding-bottom: 4px;
+}
+
+.sound-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 14px;
+  padding: 15px 11px 0;
+}
+
+.sound-control {
+  display: grid;
+  gap: 7px;
+  color: #345347;
+  font-size: 11px;
+}
+
+.sound-control select {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid #dce8ed;
+  border-radius: 7px;
+  background: #fff;
+  color: #345347;
+  font: inherit;
+}
+
+.sound-control select:disabled,
+.sound-control input:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.sound-volume-control > span {
+  display: flex;
+  justify-content: space-between;
+}
+
+.sound-volume-control input {
+  width: 100%;
+  accent-color: #349ed4;
+}
+
+.sound-test-button {
+  justify-self: start;
+  min-height: 38px;
+  padding: 0 13px;
+  font-size: 11px;
+}
+
+.sound-test-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.sound-feedback {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #287a55;
+  font-size: 11px;
+}
+
 .legal-settings-card {
   display: flex;
   align-items: center;
@@ -2151,6 +2222,10 @@
 }
 
 @media (max-width: 680px) {
+  .sound-controls {
+    grid-template-columns: 1fr;
+  }
+
   .home-page {
     position: relative;
     isolation: isolate;
