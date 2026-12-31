@@ -74,6 +74,7 @@ type ListingRow = {
   image_url: string | null
   image_urls: string[]
   owner_name: string
+  owner_avatar_path: string | null
   availability_status: 'unconfirmed' | 'available' | 'unavailable'
 }
 
@@ -108,6 +109,7 @@ function isListingRow(value: unknown): value is ListingRow {
     Array.isArray(row.image_urls) &&
     row.image_urls.every((imageUrl) => typeof imageUrl === 'string') &&
     typeof row.owner_name === 'string' &&
+    (typeof row.owner_avatar_path === 'string' || row.owner_avatar_path === null) &&
     (row.availability_status === 'unconfirmed' ||
       row.availability_status === 'available' ||
       row.availability_status === 'unavailable')
@@ -146,8 +148,14 @@ function mapListing(row: ListingRow) {
     imageUrls: row.image_urls.length ? row.image_urls : row.image_url ? [row.image_url] : [],
     tag: 'Annonce publiée',
     ownerName: row.owner_name,
+    ownerAvatarUrl: getProfilePhotoUrl(row.owner_avatar_path),
     availabilityStatus: row.availability_status,
   }
+}
+
+export function getProfilePhotoUrl(path: string | null | undefined) {
+  if (!supabase || !path) return null
+  return supabase.storage.from('profile-photos').getPublicUrl(path).data.publicUrl
 }
 
 function mapInterestRequest(row: InterestRequestRow): InterestRequest {
@@ -170,7 +178,7 @@ export async function fetchPublishedListings() {
 
   const { data, error } = await supabase
     .from('listings')
-    .select('id, title, neighborhood, property_type, bedrooms, rent, description, country_code, image_url, image_urls, owner_name, availability_status')
+    .select('id, title, neighborhood, property_type, bedrooms, rent, description, country_code, image_url, image_urls, owner_name, owner_avatar_path, availability_status')
     .eq('status', 'published')
     .order('created_at', { ascending: false })
 
@@ -193,7 +201,7 @@ export async function fetchMyListings(userId: string) {
 
   const { data, error } = await supabase
     .from('listings')
-    .select('id, title, neighborhood, property_type, bedrooms, rent, description, country_code, image_url, image_urls, owner_name, availability_status')
+    .select('id, title, neighborhood, property_type, bedrooms, rent, description, country_code, image_url, image_urls, owner_name, owner_avatar_path, availability_status')
     .eq('user_id', userId)
     .eq('status', 'published')
     .order('created_at', { ascending: false })
@@ -259,7 +267,7 @@ export async function publishListing(listing: NewListing) {
         image_url: imageUrl,
         image_urls: imageUrls,
       })
-      .select('id, title, neighborhood, property_type, bedrooms, rent, description, country_code, image_url, image_urls, owner_name, availability_status')
+      .select('id, title, neighborhood, property_type, bedrooms, rent, description, country_code, image_url, image_urls, owner_name, owner_avatar_path, availability_status')
       .single()
 
     if (error) {
@@ -283,6 +291,17 @@ export async function publishListing(listing: NewListing) {
   }
 
   return mapListing(publishedListing)
+}
+
+export async function syncMyListingAvatar() {
+  if (!supabase) {
+    throw new Error(supabaseConfigurationError || 'La connexion Supabase n’est pas configurée.')
+  }
+
+  const { error } = await supabase.rpc('sync_my_listing_avatar')
+  if (error) {
+    throw new Error(`Impossible de mettre à jour la photo sur tes annonces : ${error.message}`)
+  }
 }
 
 export async function deletePublishedListing(listingId: string, imageUrls: string[]) {

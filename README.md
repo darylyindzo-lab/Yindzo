@@ -41,7 +41,9 @@ Une page bilingue « Mentions légales et confidentialité » est accessible dep
 5. Exécuter ensuite `supabase/migrations/20261222010000_listing_multiple_images.sql`. Elle ajoute la prise en charge de 12 photos par annonce et conserve les images des annonces existantes.
 6. Exécuter ensuite `supabase/migrations/20261224010000_listing_country.sql`. Elle ajoute le pays des annonces et classe les anciennes annonces dans le pays par défaut, la Côte d’Ivoire.
 7. Exécuter enfin `supabase/migrations/20261224140000_classify_pointe_noire_listings.sql`. Elle reclasse au Congo-Brazzaville les annonces historiques dont le titre ou le quartier mentionne Pointe-Noire.
-8. Relancer le serveur de développement. Les visiteurs peuvent consulter les annonces ; après inscription ou connexion, ils peuvent publier et envoyer une demande préremplie pour une annonce. L’annonceur répond « OUI » ou « NON » dans « Mon espace ». Jusqu’à 12 photos JPG, PNG ou WebP de 5 Mo maximum chacune sont envoyées dans Supabase Storage.
+8. Exécuter `supabase/migrations/20261231150000_prepare_payment_reservations.sql` si ce n’est pas déjà fait. Elle prépare le verrouillage des annonces pendant le futur paiement.
+9. Exécuter `supabase/migrations/20261231160000_profile_photos.sql`. Elle crée le stockage public des photos de profil, limité aux images du dossier de leur propriétaire, et synchronise ces photos avec ses annonces.
+10. Relancer le serveur de développement. Les visiteurs peuvent consulter les annonces ; après inscription ou connexion, ils peuvent publier et envoyer une demande préremplie pour une annonce. L’annonceur répond « OUI » ou « NON » dans « Mon espace ». Jusqu’à 12 photos JPG, PNG ou WebP de 5 Mo maximum chacune sont envoyées dans Supabase Storage. Une photo de profil choisie est publique et apparaît sur les annonces de son propriétaire.
 
 La lecture publique est protégée par RLS ; chaque utilisateur connecté ne peut créer, modifier ou supprimer que ses propres annonces. Sans variables Supabase, l’application conserve ses annonces de démonstration.
 

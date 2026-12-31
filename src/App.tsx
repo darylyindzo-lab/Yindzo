@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import {
   createInterestRequest,
   deletePublishedListing,
   fetchInterestRequests,
   fetchMyListings,
   fetchPublishedListings,
+  getProfilePhotoUrl,
   hasSupabaseSettings,
   isSupabaseConfigured,
   publishListing,
   respondToInterestRequest,
   sendPushNotificationAction,
+  syncMyListingAvatar,
   supabase,
   supabaseConfigurationError,
   subscribeToListingActivity,
@@ -82,6 +84,7 @@ type Listing = {
   imageUrls?: string[]
   tag: string
   ownerName: string
+  ownerAvatarUrl: string | null
   availabilityStatus: 'unconfirmed' | 'available' | 'unavailable'
 }
 
@@ -105,6 +108,7 @@ const initialListings: Listing[] = [
       'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=960&q=85',
     tag: 'Bon plan',
     ownerName: 'Annonceur',
+    ownerAvatarUrl: null,
     availabilityStatus: 'unconfirmed',
   },
   {
@@ -121,6 +125,7 @@ const initialListings: Listing[] = [
       'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=960&q=85',
     tag: 'Disponible bientôt',
     ownerName: 'Annonceur',
+    ownerAvatarUrl: null,
     availabilityStatus: 'unconfirmed',
   },
   {
@@ -137,6 +142,7 @@ const initialListings: Listing[] = [
       'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=960&q=85',
     tag: 'Visite possible',
     ownerName: 'Annonceur',
+    ownerAvatarUrl: null,
     availabilityStatus: 'unconfirmed',
   },
   {
@@ -153,6 +159,7 @@ const initialListings: Listing[] = [
       'https://images.unsplash.com/photo-1600566753086-00f18fb6b3ea?auto=format&fit=crop&w=960&q=85',
     tag: 'Coup de cœur',
     ownerName: 'Annonceur',
+    ownerAvatarUrl: null,
     availabilityStatus: 'unconfirmed',
   },
 ]
@@ -222,6 +229,15 @@ function PaymentPreparation({ listing }: { listing: Listing }) {
       </p>
     </section>
   )
+}
+
+function getInitials(name: string) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toLocaleUpperCase() ?? '')
+    .join('') || 'Y'
 }
 
 function containsBlockedPhone(text: string) {
@@ -320,6 +336,10 @@ function App() {
   const [accountMode, setAccountMode] = useState<'signup' | 'login'>('signup')
   const [userName, setUserName] = useState('')
   const [userId, setUserId] = useState<string | null>(null)
+  const [profileAvatarPath, setProfileAvatarPath] = useState<string | null>(null)
+  const [profilePhotoUploading, setProfilePhotoUploading] = useState(false)
+  const [profilePhotoError, setProfilePhotoError] = useState('')
+  const [profilePhotoFeedback, setProfilePhotoFeedback] = useState('')
   const [myListingIds, setMyListingIds] = useState<string[]>([])
   const [requestedListingIds, setRequestedListingIds] = useState<string[]>([])
   const [interestCounts, setInterestCounts] = useState<Record<string, number>>({})
@@ -662,6 +682,28 @@ function App() {
     () => interestRequests.filter((request) => request.ownerId === userId),
     [interestRequests, userId],
   )
+  const requestedListingProfiles = useMemo(() => {
+    const profiles: Listing[] = []
+    for (const request of [...sentInterestRequests].sort((left, right) =>
+      left.createdAt.localeCompare(right.createdAt),
+    )) {
+      const listing = listings.find((item) => item.id === request.listingId)
+      if (listing) profiles.push(listing)
+      if (profiles.length === 2) break
+    }
+    return profiles
+  }, [sentInterestRequests, listings])
+  const profileAvatarUrl = getProfilePhotoUrl(profileAvatarPath)
+  const heroAvatarProfiles = [
+    { url: profileAvatarUrl, name: userName || 'Ton profil' },
+    ...requestedListingProfiles.map((listing) => ({
+      url: listing.ownerAvatarUrl,
+      name: listing.ownerName,
+    })),
+  ].slice(0, 3)
+  while (heroAvatarProfiles.length < 3) {
+    heroAvatarProfiles.push({ url: null, name: 'Profil Yindzo' })
+  }
   const selectedListing =
     currentPage === 'listing'
       ? listings.find((listing) => listing.id === getListingIdFromHash()) ?? null
@@ -698,6 +740,8 @@ function App() {
       setUserName(
         typeof firstName === 'string' && firstName ? firstName : session ? 'Mon compte' : '',
       )
+      const avatarPath = session?.user.user_metadata.avatar_path
+      setProfileAvatarPath(typeof avatarPath === 'string' ? avatarPath : null)
       if (!session) setInterestRequests([])
       setAuthLoading(false)
       setAuthError('')
@@ -719,6 +763,8 @@ function App() {
         setUserName(
           typeof firstName === 'string' && firstName ? firstName : session ? 'Mon compte' : '',
         )
+        const avatarPath = session?.user.user_metadata.avatar_path
+        setProfileAvatarPath(typeof avatarPath === 'string' ? avatarPath : null)
       }
       setAuthLoading(false)
     })
@@ -1067,6 +1113,7 @@ function App() {
       imageUrls: draftPhotos.map(({ previewUrl }) => previewUrl),
       tag: 'Nouvelle annonce',
       ownerName: userName || 'Annonceur',
+      ownerAvatarUrl: profileAvatarUrl,
       availabilityStatus: 'unconfirmed',
     }
     setListings((current) => [newListing, ...current])
@@ -1164,6 +1211,130 @@ function App() {
     setUserName(firstName || 'Mon compte')
     setModal(null)
     setSuccessMessage('Session de démonstration ouverte. Aucun compte n’est enregistré.')
+  }
+
+  async function handleProfilePhotoChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+
+    if (!userId || !supabase) {
+      setProfilePhotoError('Connecte-toi avec un compte Yindzo pour ajouter une photo de profil.')
+      return
+    }
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setProfilePhotoError('Choisis une image JPG, PNG ou WebP.')
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setProfilePhotoError('La photo ne peut pas dépasser 5 Mo.')
+      return
+    }
+
+    const extension = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg'
+    const avatarPath = `${userId}/avatar-${crypto.randomUUID()}.${extension}`
+    const previousAvatarPath = profileAvatarPath
+    const storage = supabase.storage.from('profile-photos')
+    let uploadedPath: string | null = null
+    let profileUpdated = false
+    setProfilePhotoUploading(true)
+    setProfilePhotoError('')
+    setProfilePhotoFeedback('')
+
+    try {
+      const { error: uploadError } = await storage.upload(avatarPath, file, {
+        cacheControl: '3600',
+        contentType: file.type,
+        upsert: false,
+      })
+      if (uploadError) {
+        throw new Error(`Impossible d’envoyer la photo : ${uploadError.message}`)
+      }
+      uploadedPath = avatarPath
+
+      const { error: profileError } = await supabase.auth.updateUser({
+        data: { avatar_path: avatarPath },
+      })
+      if (profileError) {
+        throw new Error(`Impossible d’enregistrer la photo sur ton compte : ${profileError.message}`)
+      }
+      profileUpdated = true
+      setProfileAvatarPath(avatarPath)
+
+      const { error: refreshError } = await supabase.auth.refreshSession()
+      if (refreshError) {
+        throw new Error(`La photo est enregistrée, mais le profil n’a pas pu être actualisé : ${refreshError.message}`)
+      }
+      await syncMyListingAvatar()
+      const avatarUrl = getProfilePhotoUrl(avatarPath)
+      setListings((current) =>
+        current.map((listing) =>
+          myListingIds.includes(listing.id) ? { ...listing, ownerAvatarUrl: avatarUrl } : listing,
+        ),
+      )
+
+      let feedback = 'Photo ajoutée à ton profil et à tes annonces.'
+      if (previousAvatarPath && previousAvatarPath.startsWith(`${userId}/`)) {
+        const { error: cleanupError } = await storage.remove([previousAvatarPath])
+        if (cleanupError) {
+          feedback += ` L’ancienne photo n’a pas pu être supprimée : ${cleanupError.message}`
+        }
+      }
+      setProfilePhotoFeedback(feedback)
+    } catch (error) {
+      let message = error instanceof Error ? error.message : 'Une erreur inconnue a empêché la mise à jour.'
+      if (profileUpdated) {
+        message = `La photo est enregistrée sur ton compte, mais sa synchronisation sur les annonces a échoué : ${message}`
+      } else if (uploadedPath) {
+        const { error: cleanupError } = await storage.remove([uploadedPath])
+        if (cleanupError) message += ` Le nettoyage de la photo envoyée a aussi échoué : ${cleanupError.message}`
+      }
+      setProfilePhotoError(message)
+    } finally {
+      setProfilePhotoUploading(false)
+    }
+  }
+
+  async function handleRemoveProfilePhoto() {
+    if (!userId || !supabase || !profileAvatarPath) return
+
+    const previousAvatarPath = profileAvatarPath
+    const storage = supabase.storage.from('profile-photos')
+    setProfilePhotoUploading(true)
+    setProfilePhotoError('')
+    setProfilePhotoFeedback('')
+
+    try {
+      const { error: profileError } = await supabase.auth.updateUser({
+        data: { avatar_path: null },
+      })
+      if (profileError) {
+        throw new Error(`Impossible de retirer la photo du compte : ${profileError.message}`)
+      }
+      setProfileAvatarPath(null)
+      const { error: refreshError } = await supabase.auth.refreshSession()
+      if (refreshError) {
+        throw new Error(`La photo est retirée du compte, mais le profil n’a pas pu être actualisé : ${refreshError.message}`)
+      }
+      await syncMyListingAvatar()
+      setListings((current) =>
+        current.map((listing) =>
+          myListingIds.includes(listing.id) ? { ...listing, ownerAvatarUrl: null } : listing,
+        ),
+      )
+
+      if (previousAvatarPath.startsWith(`${userId}/`)) {
+        const { error: cleanupError } = await storage.remove([previousAvatarPath])
+        if (cleanupError) {
+          throw new Error(`La photo a été retirée du profil, mais son fichier n’a pas pu être supprimé : ${cleanupError.message}`)
+        }
+      }
+      setProfilePhotoFeedback('Photo retirée de ton profil et de tes annonces.')
+    } catch (error) {
+      setProfilePhotoError(error instanceof Error ? error.message : 'Une erreur inconnue a empêché le retrait.')
+    } finally {
+      setProfilePhotoUploading(false)
+    }
   }
 
   async function handleSignOut() {
@@ -1379,10 +1550,14 @@ function App() {
             aria-label="Ouvrir Mon espace"
             title="Mon espace"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="8" r="3.5" />
-              <path d="M5.5 20a6.5 6.5 0 0 1 13 0" />
-            </svg>
+            {profileAvatarUrl ? (
+              <img src={profileAvatarUrl} alt="" />
+            ) : (
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="8" r="3.5" />
+                <path d="M5.5 20a6.5 6.5 0 0 1 13 0" />
+              </svg>
+            )}
             <span>Mon espace</span>
           </button>
           <button className="button button-dark top-publish" onClick={navigateToPublish}>
@@ -1486,7 +1661,11 @@ function App() {
             </p>
             <div className="hero-proof">
               <div className="avatar-stack" aria-hidden="true">
-                <span>AM</span><span>FK</span><span>JD</span>
+                {heroAvatarProfiles.map((profile, index) => (
+                  <span key={`${profile.name}-${index}`} title={profile.name}>
+                    {profile.url ? <img src={profile.url} alt="" /> : getInitials(profile.name)}
+                  </span>
+                ))}
               </div>
               <p><strong>De vraies personnes,</strong><br />des annonces de confiance.</p>
             </div>
@@ -1559,6 +1738,16 @@ function App() {
                     <div className="listing-content">
                       <div className="listing-location"><span aria-hidden="true">⌖</span> {listing.neighborhood} · {country?.nameFr}</div>
                       <h3>{listing.title}</h3>
+                      <div className="listing-owner">
+                        <span className="listing-owner-avatar">
+                          {listing.ownerAvatarUrl ? (
+                            <img src={listing.ownerAvatarUrl} alt="" />
+                          ) : (
+                            getInitials(listing.ownerName)
+                          )}
+                        </span>
+                        <span><small>Publié par</small>{listing.ownerName}</span>
+                      </div>
                       <div className="listing-meta">
                         <span>{listing.type}</span>
                         {listing.bedrooms > 0 && <><i /><span>{listing.bedrooms} {listing.bedrooms === 1 ? 'chambre' : 'chambres'}</span></>}
@@ -1627,10 +1816,14 @@ function App() {
             </button>
             <div className="profile-page-heading">
               <span className="profile-page-avatar" aria-hidden="true">
-                <svg viewBox="0 0 24 24">
-                  <circle cx="12" cy="8" r="3.5" />
-                  <path d="M5.5 20a6.5 6.5 0 0 1 13 0" />
-                </svg>
+                {profileAvatarUrl ? (
+                  <img src={profileAvatarUrl} alt="" />
+                ) : (
+                  <svg viewBox="0 0 24 24">
+                    <circle cx="12" cy="8" r="3.5" />
+                    <path d="M5.5 20a6.5 6.5 0 0 1 13 0" />
+                  </svg>
+                )}
               </span>
               <div>
                 <span className="section-kicker">ESPACE PERSONNEL</span>
@@ -1708,6 +1901,50 @@ function App() {
               {listingActionError && <p className="form-error listing-action-error" role="alert">{listingActionError}</p>}
               {spaceTab === 'settings' ? (
                 <div className="notification-settings">
+                  <section className="profile-photo-settings" aria-labelledby="profile-photo-heading">
+                    <div className="profile-photo-preview" aria-hidden="true">
+                      {profileAvatarUrl ? (
+                        <img src={profileAvatarUrl} alt="" />
+                      ) : (
+                        <span>{getInitials(userName)}</span>
+                      )}
+                    </div>
+                    <div className="profile-photo-content">
+                      <h3 id="profile-photo-heading">Photo de profil</h3>
+                      <p>
+                        Elle sera visible sur tes annonces et dans les profils présentés sur l’accueil.
+                        Cette photo sera publique.
+                      </p>
+                      {!userId || !supabase ? (
+                        <p>Connecte-toi avec un compte Yindzo pour ajouter une photo.</p>
+                      ) : (
+                        <div className="profile-photo-actions">
+                          <label className="button button-outline profile-photo-upload">
+                            {profilePhotoUploading ? 'Enregistrement...' : profileAvatarPath ? 'Changer la photo' : 'Ajouter une photo'}
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp"
+                              disabled={profilePhotoUploading}
+                              onChange={(event) => void handleProfilePhotoChange(event)}
+                            />
+                          </label>
+                          {profileAvatarPath && (
+                            <button
+                              className="text-button"
+                              type="button"
+                              disabled={profilePhotoUploading}
+                              onClick={() => void handleRemoveProfilePhoto()}
+                            >
+                              Retirer la photo
+                            </button>
+                          )}
+                        </div>
+                      )}
+                      {profilePhotoError && <p className="form-error" role="alert">{profilePhotoError}</p>}
+                      {profilePhotoFeedback && <p className="profile-photo-feedback" role="status">{profilePhotoFeedback}</p>}
+                      <small>JPG, PNG ou WebP, 5 Mo maximum.</small>
+                    </div>
+                  </section>
                   <div className="settings-intro">
                     <h3>Gérer mes notifications</h3>
                     <p>Choisis les alertes que tu souhaites recevoir dans l’application.</p>
@@ -2081,6 +2318,16 @@ function App() {
               <div className="detail-body">
                 <span className="section-kicker">{selectedListing.neighborhood} · {getAfricanCountry(selectedListing.countryCode)?.nameFr}</span>
                 <h1 id="detail-title">{selectedListing.title}</h1>
+                <div className="listing-owner">
+                  <span className="listing-owner-avatar">
+                    {selectedListing.ownerAvatarUrl ? (
+                      <img src={selectedListing.ownerAvatarUrl} alt="" />
+                    ) : (
+                      getInitials(selectedListing.ownerName)
+                    )}
+                  </span>
+                  <span><small>Publié par</small>{selectedListing.ownerName}</span>
+                </div>
                 <div className="listing-meta detail-meta">
                   <span>{selectedListing.type}</span>
                   {selectedListing.bedrooms > 0 && <><i /><span>{selectedListing.bedrooms} {selectedListing.bedrooms === 1 ? 'chambre' : 'chambres'}</span></>}

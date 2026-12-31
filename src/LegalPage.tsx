@@ -38,6 +38,7 @@ const legalCopy = {
         title: 'Données traitées et finalités',
         paragraphs: [
           'Lors de la création d’un compte, Yindzo utilise le prénom et le numéro de téléphone fournis. Le mot de passe est saisi auprès de Supabase Auth pour l’authentification.',
+          'Si tu ajoutes une photo de profil, son fichier est stocké par Supabase Storage et son chemin est associé à ton compte et à tes annonces.',
           'Les annonces peuvent contenir un titre, un quartier, un pays, un type de logement, un nombre de chambres, un loyer, une description et jusqu’à 12 photos. Les demandes d’intérêt associent l’annonce concernée aux comptes participants, à leur prénom, au statut de la demande et à ses dates.',
           'Ces données servent à gérer les comptes, publier et consulter les annonces, transmettre les demandes d’intérêt et afficher les réponses de disponibilité.',
         ],
@@ -45,7 +46,7 @@ const legalCopy = {
       {
         title: 'Visibilité et destinataires',
         paragraphs: [
-          'Les annonces publiées, le prénom affiché de l’annonceur et les photos sont accessibles publiquement. Les demandes d’intérêt sont réservées à la personne qui les a envoyées et à l’annonceur concerné.',
+          'Les annonces publiées, le prénom affiché de l’annonceur, les photos des logements et toute photo de profil choisie sont accessibles publiquement. Les photos de profil peuvent aussi apparaître dans les avatars de l’accueil. Les demandes d’intérêt sont réservées à la personne qui les a envoyées et à l’annonceur concerné.',
           'Les données nécessaires au fonctionnement sont traitées par GitHub Pages et Supabase. Les polices Google Fonts et certaines images Unsplash sont chargées depuis leurs services respectifs, qui peuvent recevoir des données techniques de connexion.',
         ],
       },
@@ -100,6 +101,7 @@ const legalCopy = {
         title: 'Data processed and purposes',
         paragraphs: [
           'When an account is created, Yindzo uses the first name and phone number provided. The password is submitted to Supabase Auth for authentication.',
+          'If you add a profile photo, its file is stored by Supabase Storage and its path is associated with your account and listings.',
           'Listings may include a title, neighbourhood, country, property type, bedroom count, rent, description and up to 12 photos. Interest requests associate the listing with the participating accounts, their first names, request status and timestamps.',
           'This data is used to manage accounts, publish and browse listings, deliver interest requests and display availability responses.',
         ],
@@ -107,7 +109,7 @@ const legalCopy = {
       {
         title: 'Visibility and recipients',
         paragraphs: [
-          'Published listings, the publisher’s displayed first name and photos are publicly accessible. Interest requests are limited to the person who sent them and the relevant listing publisher.',
+          'Published listings, the publisher’s displayed first name, housing photos and any chosen profile photo are publicly accessible. Profile photos may also appear in the homepage avatars. Interest requests are limited to the person who sent them and the relevant listing publisher.',
           'Data needed to operate the service is processed by GitHub Pages and Supabase. Google Fonts and some Unsplash images are loaded from their respective services, which may receive technical connection data.',
         ],
       },
