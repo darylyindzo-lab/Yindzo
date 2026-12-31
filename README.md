@@ -22,6 +22,12 @@ Le dépôt associé est `https://github.com/darylyindzo-lab/Yindzo`. Le workflow
 
 Dans les paramètres du dépôt, choisir **Settings → Pages → Build and deployment → GitHub Actions**.
 
+## Préparation du paiement mobile
+
+Le parcours de paiement est préparé mais aucun paiement réel n’est activé : aucun numéro mobile n’est collecté et aucun débit ne peut être lancé tant qu’un prestataire compatible avec les pays ciblés n’a pas été choisi et configuré. La migration `supabase/migrations/20261231150000_prepare_payment_reservations.sql` prépare le verrouillage transactionnel d’une annonce, le délai de paiement de 15 minutes, l’état « Réservée » et les deux crédits de remplacement en cas de désistement après paiement. Elle doit être appliquée au projet Supabase avant d’intégrer le prestataire.
+
+Le parcours prévu ne prélèvera que la part de Yindzo ; la part de l’annonceur restera due séparément. À l’activation, utiliser une messagerie privée intégrée pour la prise de contact, et faire confirmer les paiements exclusivement par un webhook serveur vérifié du prestataire. Ne jamais collecter ni stocker le code PIN ou le code secret Mobile Money dans l’application.
+
 ## Informations légales
 
 Une page bilingue « Mentions légales et confidentialité » est accessible depuis le pied de page et **Mon espace → Paramètres**. Son contenu est provisoire : avant un lancement commercial, compléter le pays et l’adresse de l’éditeur, son statut et son immatriculation, les coordonnées de l’hébergeur, la région Supabase, les durées de conservation et les conditions applicables dans chaque pays ciblé.

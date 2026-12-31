@@ -2108,6 +2108,36 @@
   line-height: 1.6;
 }
 
+.payment-preparation {
+  margin-top: 15px;
+  padding: 14px;
+  border: 1px solid #dce9e0;
+  border-radius: 9px;
+  color: #365447;
+  background: #f6faf7;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.payment-preparation h2 {
+  margin: 0 0 8px;
+  color: #244238;
+  font-size: 15px;
+}
+
+.payment-preparation p {
+  margin: 8px 0 0;
+}
+
+.payment-preparation .interest-action {
+  margin-top: 10px;
+}
+
+.payment-preparation-note {
+  color: #677b70;
+  font-size: 11px;
+}
+
 .detail-modal {
   width: min(100%, 620px);
   padding: 0;

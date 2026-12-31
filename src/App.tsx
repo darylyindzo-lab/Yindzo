@@ -2074,6 +2074,32 @@ function App() {
                     Ta demande a été envoyée à l’annonceur. Tu verras sa réponse ici.
                   </p>
                 )}
+                {selectedInterestRequest?.status === 'available' && (
+                  <section className="payment-preparation" aria-labelledby="payment-preparation-title">
+                    <h2 id="payment-preparation-title">Prise de contact et paiement</h2>
+                    <p>
+                      Le paiement mobile n’est pas encore activé. Quand il le sera, seule la part
+                      de Yindzo ({formatMoney(selectedFees?.platform ?? 0, selectedListing.countryCode)})
+                      sera réglée ici. La part de l’annonceur (
+                      {formatMoney(selectedFees?.occupant ?? 0, selectedListing.countryCode)})
+                      restera à régler séparément.
+                    </p>
+                    <button className="button button-primary interest-action" type="button" disabled>
+                      Paiement mobile bientôt disponible
+                    </button>
+                    <p>
+                      Si tu paies la part de Yindzo mais que la location n’aboutit pas, deux autres
+                      annonces au choix te seront proposées sans nouvelle part Yindzo ; seule la
+                      part de l’annonceur restera à régler.
+                    </p>
+                    <p className="payment-preparation-note">
+                      Aucun numéro de paiement ne t’est demandé et aucun débit n’est effectué pour
+                      le moment. À l’activation, une réservation temporaire empêchera deux paiements
+                      simultanés ; après confirmation du paiement, l’annonce sera affichée comme
+                      « Réservée » jusqu’à la conclusion ou au désistement.
+                    </p>
+                  </section>
+                )}
                 <button
                   className="button button-primary interest-action"
                   disabled={
