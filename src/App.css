@@ -85,6 +85,7 @@
 .profile-button {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   padding: 5px 0;
   border: 0;
@@ -108,11 +109,14 @@
 }
 
 .profile-button img {
-  width: 30px;
-  height: 30px;
+  width: 38px;
+  height: 38px;
+  display: block;
+  flex: 0 0 auto;
   border: 1px solid #dce5df;
   border-radius: 50%;
   object-fit: cover;
+  object-position: center;
 }
 
 .profile-button:hover {
@@ -2388,6 +2392,15 @@
     gap: 12px;
   }
 
+  .profile-button {
+    width: 40px;
+    height: 40px;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid #d5e8f1;
+    border-radius: 50%;
+  }
+
   .profile-button span {
     display: none;
   }
@@ -2504,12 +2517,22 @@
   }
 
   .home-page .profile-button {
-    width: 34px;
-    height: 34px;
+    width: 44px;
+    height: 44px;
+    justify-content: center;
+    align-items: center;
+    padding: 0;
+    border-radius: 50%;
     border-color: #c7d9f2;
     color: #10213c;
     background: #ffffffd9;
     box-shadow: 0 2px 8px #16336618;
+  }
+
+  .home-page .profile-button img,
+  .home-page .profile-button svg {
+    width: 42px;
+    height: 42px;
   }
 
   .home-page .profile-button span {
@@ -2633,18 +2656,20 @@
   }
 
   .profile-button {
-    width: 35px;
-    height: 35px;
+    width: 44px;
+    height: 44px;
     justify-content: center;
+    align-items: center;
     padding: 0;
     border: 1px solid #d5e8f1;
     border-radius: 50%;
     background: #f3f9fc;
   }
 
+  .profile-button img,
   .profile-button svg {
-    width: 19px;
-    height: 19px;
+    width: 42px;
+    height: 42px;
   }
 
   .top-publish {
