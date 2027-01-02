@@ -8,21 +8,32 @@ const legalCopy = {
     eyebrow: 'INFORMATIONS LÉGALES',
     title: 'Mentions légales et confidentialité',
     provisional:
-      'Document provisoire. L’adresse de l’éditeur, son pays et son statut juridique, la région Supabase, les durées de conservation et les règles applicables dans chaque pays restent à confirmer avant un lancement commercial.',
+      'Document légal informatif. Les coordonnées ci-dessous présentent les responsables, l’hébergement et les principales règles de traitement des données de Yindzo.',
     notice: 'Mentions légales',
     noticeSections: [
       {
         title: 'Éditeur',
         paragraphs: [
-          'Yindzo est édité par Antonio Brando Daryl.',
-          'Adresse postale, pays d’établissement, statut juridique et numéro d’immatriculation : à compléter. Responsable de publication : à confirmer.',
+          'L’application et le site Yindzo sont édités à titre personnel par ANTONIO Brando Daryl, résidant à Pointe-Noire, Rép du Congo.',
+          'Responsable de la publication : ANTONIO Brando Daryl.',
+          'Contact : darylantonio99@gmail.com.',
+          'Statut juridique et numéro d’immatriculation : à compléter.',
         ],
       },
       {
         title: 'Hébergement et prestataires',
         paragraphs: [
-          'Le site est publié avec GitHub Pages (GitHub, Inc.). Les coordonnées légales détaillées de l’hébergeur sont à vérifier.',
-          'Les comptes, annonces, demandes d’intérêt et photos sont gérés par Supabase. La région d’hébergement du projet et les informations contractuelles du prestataire sont à confirmer.',
+          'L’interface web est hébergée par GitHub, Inc., société de droit américain située au 88 Colin P. Kelly Jr. St., San Francisco, CA 94107, États-Unis.',
+          'L’infrastructure backend est assurée par Supabase Pte. Ltd., 65 Shulia Street 38-02/03, OCBC Centre, Singapour 049513, et Supabase, Inc., 3500 S. Dupont Highway, Dover, DE 19901, États-Unis.',
+          'Les serveurs contenant les données utilisateurs — comptes, annonces, demandes d’intérêt et photos — sont situés en Europe centrale, dans la région Zurich, Suisse (eu-central-2).',
+        ],
+      },
+      {
+        title: 'Données, protection et conservation',
+        paragraphs: [
+          'Cette localisation couvre notamment les utilisateurs d’Afrique centrale et d’Afrique de l’Ouest dans un environnement sécurisé relevant de cette zone géographique et du cadre réglementaire applicable.',
+          'Le traitement des données respecte les principes de confidentialité et de sécurité prévus par les législations nationales applicables, notamment la loi n°29-2019 du 10 octobre 2019 portant sur la protection des données à caractère personnel en République du Congo, l’acte additionnel A/SA.1/01/10 de la CEDEAO pour l’Afrique de l’Ouest, ainsi que les standards européens liés à l’hébergement suisse.',
+          'Les données sont conservées tant que le compte reste actif. En cas de suppression du compte ou d’une annonce, la suppression définitive des données concernées dans la base de données intervient dans un délai de 24 heures.',
         ],
       },
       {
@@ -53,15 +64,16 @@ const legalCopy = {
       {
         title: 'Transferts, conservation et droits',
         paragraphs: [
-          'Les pays de stockage et les éventuels transferts internationaux dépendent de la région du projet Supabase, encore à confirmer. Les durées de conservation détaillées et la procédure de suppression du compte restent à définir.',
+          'Les données sont principalement traitées et stockées dans la région Supabase eu-central-2, en Suisse. Tout autre traitement ou transfert est limité à ce qui est nécessaire au fonctionnement du service et aux prestataires concernés.',
+          'Les données restent conservées pendant toute la durée d’activité du compte. La suppression du compte ou d’une annonce entraîne la suppression définitive des données concernées sous 24 heures.',
           'Pour demander l’accès, la rectification ou la suppression de données, écris à l’adresse de contact ci-dessous. Les droits et recours applicables dépendent notamment du pays concerné.',
         ],
       },
     ],
     contact: 'Contact',
     contactText: 'Pour toute question au sujet de ces informations ou de tes données :',
-    email: 'darylyindzo@gmail.com',
-    version: 'Version provisoire — 24 décembre 2026',
+    email: 'darylantonio99@gmail.com',
+    version: 'Version — 2 janvier 2027',
     language: 'Langue',
     french: 'Français',
     english: 'English',
@@ -71,21 +83,32 @@ const legalCopy = {
     eyebrow: 'LEGAL INFORMATION',
     title: 'Legal notice and privacy',
     provisional:
-      'Provisional document. The publisher’s address, country and legal status, Supabase region, retention periods, and the rules applicable in each country must be confirmed before commercial launch.',
+      'Informational legal document. The details below present Yindzo’s responsible parties, hosting and main data processing rules.',
     notice: 'Legal notice',
     noticeSections: [
       {
         title: 'Publisher',
         paragraphs: [
-          'Yindzo is operated by Antonio Brando Daryl.',
-          'Postal address, country of establishment, legal status and registration number: to be completed. Publication manager: to be confirmed.',
+          'The Yindzo application and website are personally published by ANTONIO Brando Daryl, resident in Pointe-Noire, Republic of Congo.',
+          'Publication manager: ANTONIO Brando Daryl.',
+          'Contact: darylantonio99@gmail.com.',
+          'Legal status and registration number: to be completed.',
         ],
       },
       {
         title: 'Hosting and service providers',
         paragraphs: [
-          'The website is published using GitHub Pages (GitHub, Inc.). The host’s detailed legal contact information remains to be verified.',
-          'Accounts, listings, interest requests and photos are managed by Supabase. The project hosting region and provider contract details must be confirmed.',
+          'The web interface is hosted by GitHub, Inc., a company incorporated under United States law at 88 Colin P. Kelly Jr. St., San Francisco, CA 94107, United States.',
+          'The backend infrastructure is provided by Supabase Pte. Ltd., 65 Shulia Street 38-02/03, OCBC Centre, Singapore 049513, and Supabase, Inc., 3500 S. Dupont Highway, Dover, DE 19901, United States.',
+          'Servers containing user data — accounts, listings, interest requests and photos — are located in Central Europe, in the Zurich, Switzerland region (eu-central-2).',
+        ],
+      },
+      {
+        title: 'Data protection and retention',
+        paragraphs: [
+          'This location covers users in Central and West Africa within a secure environment governed by the applicable geographic and regulatory framework.',
+          'Data processing follows the confidentiality and security principles required by applicable national laws, including Law No. 29-2019 of 10 October 2019 on personal data protection in the Republic of Congo, ECOWAS Supplementary Act A/SA.1/01/10 for West Africa, and European standards applicable to Swiss hosting.',
+          'Data is retained while the account remains active. When an account or listing is deleted, permanent deletion of the relevant data from the database occurs within 24 hours.',
         ],
       },
       {
@@ -116,15 +139,16 @@ const legalCopy = {
       {
         title: 'Transfers, retention and rights',
         paragraphs: [
-          'Storage locations and any international transfers depend on the Supabase project region, which is yet to be confirmed. Detailed retention periods and the account deletion process also remain to be defined.',
+          'Data is primarily processed and stored in the Supabase eu-central-2 region in Switzerland. Any additional processing or transfer is limited to what is necessary to operate the service and the providers involved.',
+          'Data is retained for as long as the account remains active. Deleting an account or listing triggers permanent deletion of the relevant data within 24 hours.',
           'To request access to, correction of, or deletion of your data, contact the email below. Applicable rights and remedies depend, among other things, on the country concerned.',
         ],
       },
     ],
     contact: 'Contact',
     contactText: 'For questions about this information or your data:',
-    email: 'darylyindzo@gmail.com',
-    version: 'Provisional version — 24 December 2026',
+    email: 'darylantonio99@gmail.com',
+    version: 'Version — 2 January 2027',
     language: 'Language',
     french: 'Français',
     english: 'English',

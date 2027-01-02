@@ -728,7 +728,7 @@
   flex-wrap: wrap;
   gap: 7px;
   color: #8c9791;
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .listing-meta i {
@@ -750,13 +750,13 @@
 
 .rent-price {
   color: #1d4238;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 800;
 }
 
 .rent-price small {
   color: #97a09b;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 500;
 }
 
@@ -768,12 +768,12 @@
 
 .entry-price span {
   color: #929c96;
-  font-size: 7px;
+  font-size: 9px;
 }
 
 .entry-price strong {
   color: #318fbe;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .card-link {
@@ -1225,7 +1225,7 @@
   gap: 9px;
   margin-top: 13px;
   color: #4c6559;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .listing-owner-avatar {
@@ -1252,7 +1252,7 @@
 .listing-owner small {
   display: block;
   color: #819087;
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .profile-page-heading h1 {
@@ -2891,7 +2891,7 @@
 
   .listing-meta {
     gap: 5px;
-    font-size: 7px;
+    font-size: 9px;
   }
 
   .listing-bottom {
